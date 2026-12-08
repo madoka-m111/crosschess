@@ -290,17 +290,36 @@ function drawBoard(): void {
     ctx.stroke();
   }
 
-  // 选目标时：可选的棋子描虚线圈，已选的描实心金圈
+  // 选目标时：可选的棋子描虚线圈，已选的用红色圆环高亮
   if (snap.pending && snap.pending.you) {
     for (const s of snap.pending.stones) {
       const k = stoneKey(s.x, s.y);
-      ctx.beginPath();
-      ctx.arc(px(s.x), px(s.y), cell * 0.5, 0, Math.PI * 2);
-      ctx.strokeStyle = selection.includes(k) ? 'rgba(217,169,76,0.95)' : 'rgba(217,169,76,0.3)';
-      ctx.lineWidth = selection.includes(k) ? 3 : 1.5;
-      ctx.setLineDash(selection.includes(k) ? [] : [4, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const picked = selection.includes(k);
+      const cx = px(s.x);
+      const cy = px(s.y);
+      if (picked) {
+        // 外圈红环 + 内圈细环 + 淡红色填充，保证在任何底色上都看得清
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 70, 70, 0.28)';
+        ctx.fill();
+        ctx.strokeStyle = '#ff4d4d';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.34, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 120, 120, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, cy, cell * 0.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(217, 169, 76, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
   }
 
