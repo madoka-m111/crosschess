@@ -17,7 +17,7 @@ export interface PlayResult {
   free?: boolean;
 }
 
-export type PendingKind = 'enemyStones' | 'ownStones' | 'enemyCards' | 'ownCards';
+export type PendingKind = 'enemyStones' | 'ownStones' | 'enemyCards' | 'ownCards' | 'cell';
 
 export interface Pending {
   player: Player;
@@ -118,6 +118,11 @@ export class Game {
 
   /** 术牌响应窗口。 */
   window: ReactionWindow | null = null;
+
+  /** 判定窗口里需要逐个结算的效果队列。 */
+  private judgeQueue: { kind: 'hunter' | 'bomber' | 'whiteLady'; player: Player }[] = [];
+  private judgeCaster: Player | null = null;
+  private judgeProtected: Player[] = [];
 
   /** 每个玩家最近一个回合落下的棋子，供「暗恋者」使用。 */
   lastTurnStones: [Coord[], Coord[]] = [[], []];
@@ -366,7 +371,7 @@ export class Game {
     id: string,
     actor: Player,
     card: CardInstance,
-    flags: { eliminationBlocked?: boolean },
+    flags: { protectedPlayers?: Player[] },
   ): PlayResult {
     const res = this.applyCard(id, actor, flags);
     this.discard.push(card);
@@ -444,7 +449,7 @@ export class Game {
   private resolveCardWindow(w: ReactionWindow): void {
     const stack = w.stack;
     const stolen = new Set<number>();
-    let eliminationBlocked = false;
+    const protectedPlayers: Player[] = [];
 
     for (let i = stack.length - 1; i >= 1; i--) {
       const it = stack[i];
@@ -463,8 +468,8 @@ export class Game {
         prev.reflected = true;
         this.log.push({ text: `恶灵骑士：${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}被反弹`, player: it.player, kind: 'card' });
       } else if (it.cardId === 'guard') {
-        eliminationBlocked = true;
-        this.log.push({ text: '守卫：本次消除被抵消', player: it.player, kind: 'card' });
+        protectedPlayers.push(it.player);
+        this.log.push({ text: '守卫：自己的棋子不会被这次消除波及', player: it.player, kind: 'card' });
       }
     }
 
@@ -483,16 +488,17 @@ export class Game {
     if (trigger?.reflected) {
       this.discard.push(w.triggerCard!);
       this.log.push({ text: `效果反弹，改由 ${PLAYER_NAMES[actor]} 承受`, kind: 'card' });
-      this.applyCard(w.triggerCardId, actor, { eliminationBlocked }).ok;
+      this.applyCard(w.triggerCardId, actor, { protectedPlayers }).ok;
       return;
     }
-    this.executeCard(w.triggerCardId, actor, w.triggerCard!, { eliminationBlocked });
+    this.executeCard(w.triggerCardId, actor, w.triggerCard!, { protectedPlayers });
   }
 
   private resolveJudgeWindow(w: ReactionWindow): void {
     const stack = w.stack;
     const stolen = new Set<number>();
-    const protectedPlayers = new Set<Player>();
+    const protectedPlayers: Player[] = [];
+    const queue: { kind: 'hunter' | 'bomber' | 'whiteLady'; player: Player }[] = [];
 
     for (let i = stack.length - 1; i >= 0; i--) {
       const it = stack[i];
@@ -513,55 +519,72 @@ export class Game {
         continue;
       }
       if (it.cardId === 'guard') {
-        protectedPlayers.add(it.player);
+        protectedPlayers.push(it.player);
         this.log.push({ text: '守卫：保护自己的棋子', player: it.player, kind: 'card' });
         continue;
       }
-      if (it.cardId === 'hunter') {
-        this.removeStones(w.caster, 5, protectedPlayers);
-      } else if (it.cardId === 'bomber') {
-        this.bombArea(protectedPlayers);
-      } else if (it.cardId === 'whiteLady') {
-        this.convertLastStone(it.player);
-      }
+      if (it.cardId === 'hunter') queue.push({ kind: 'hunter', player: it.player });
+      else if (it.cardId === 'bomber') queue.push({ kind: 'bomber', player: it.player });
+      else if (it.cardId === 'whiteLady') queue.push({ kind: 'whiteLady', player: it.player });
     }
 
     for (let i = 0; i < stack.length; i++) {
       if (!stolen.has(i)) this.discard.push(stack[i].card);
     }
 
-    this.finishJudgement(w.caster);
+    this.judgeCaster = w.caster;
+    this.judgeProtected = protectedPlayers;
+    this.judgeQueue = queue;
+    this.pumpJudge();
   }
 
-  private removeStones(target: Player, count: number, protectedPlayers: Set<Player>): void {
-    if (protectedPlayers.has(target)) {
-      this.log.push({ text: `${PLAYER_NAMES[target]}的棋子被守卫保护`, kind: 'card' });
+  /** 逐个结算判定窗口里的效果，需要选目标的会挂起等玩家操作。 */
+  private pumpJudge(): void {
+    while (this.judgeQueue.length > 0) {
+      const item = this.judgeQueue.shift()!;
+      if (item.kind === 'whiteLady') {
+        this.convertLastStone(item.player);
+        continue;
+      }
+      if (item.kind === 'hunter') {
+        this.pending = {
+          player: item.player,
+          kind: 'enemyStones',
+          prompt: '猎人：选择要消除的对方棋子（最多 5 颗）',
+          min: 0,
+          max: 5,
+          effect: 'judge-hunter',
+          stage: 1,
+          data: {},
+        };
+        return;
+      }
+      this.pending = {
+        player: item.player,
+        kind: 'cell',
+        prompt: '炸弹人：选一个格子作为 5×5 区域中心',
+        min: 1,
+        max: 1,
+        effect: 'judge-bomber',
+        stage: 1,
+        data: {},
+      };
       return;
     }
-    // 优先拆对方最长的那条线
-    const runs = this.board.runsOf(target, 1).sort((a, b) => b.cells.length - a.cells.length);
-    let removed = 0;
-    for (const run of runs) {
-      for (const c of run.cells) {
-        if (removed >= count) break;
-        if (this.board.remove(c.x, c.y)) removed++;
-      }
-      if (removed >= count) break;
-    }
-    this.log.push({ text: `消除 ${PLAYER_NAMES[target]} ${removed} 颗子`, kind: 'card' });
+    const caster = this.judgeCaster;
+    this.judgeCaster = null;
+    if (caster !== null) this.finishJudgement(caster);
   }
 
-  private bombArea(protectedPlayers: Set<Player>): void {
-    const last = this.lastPlacement;
-    if (!last) return;
-    const fromX = Math.max(0, last.x - 2);
-    const fromY = Math.max(0, last.y - 2);
+  private clearArea(cx: number, cy: number, protectedPlayers: Player[]): void {
+    const fromX = Math.max(0, cx - 2);
+    const fromY = Math.max(0, cy - 2);
     let removed = 0;
     for (let y = fromY; y < fromY + 5 && y < this.board.size; y++) {
       for (let x = fromX; x < fromX + 5 && x < this.board.size; x++) {
         const owner = this.board.get(x, y);
         if (owner === null) continue;
-        if (protectedPlayers.has(owner)) continue;
+        if (protectedPlayers.includes(owner)) continue;
         if (this.board.remove(x, y)) removed++;
       }
     }
@@ -632,15 +655,15 @@ export class Game {
     const o = other(p);
     switch (pd.effect) {
       case 'witch': {
-        if (pd.data.block) {
-          this.log.push({ text: '守卫抵消了女巫的消除', player: p, kind: 'card' });
-          return { ok: true };
-        }
+        const prot = (pd.data.protected as Player[] | undefined) ?? [];
         let n = 0;
         for (const k of sel) {
           const c = keyToCoord(k);
-          if (this.board.get(c.x, c.y) === o && this.board.remove(c.x, c.y)) n++;
+          if (this.board.get(c.x, c.y) !== o) continue;
+          if (prot.includes(o)) continue;
+          if (this.board.remove(c.x, c.y)) n++;
         }
+        if (prot.includes(o)) this.log.push({ text: '守卫保护了这些棋子，女巫没有消掉', player: o, kind: 'card' });
         this.log.push({ text: `女巫：消除对方 ${n} 子`, player: p, kind: 'card' });
         return { ok: true };
       }
@@ -659,19 +682,18 @@ export class Game {
           max: 5,
           effect: 'whiteWolfKing-enemy',
           stage: 2,
-          data: { block: pd.data.block === true },
+          data: { protected: pd.data.protected ?? [] },
         };
         return { ok: true };
       }
       case 'whiteWolfKing-enemy': {
-        if (pd.data.block) {
-          this.log.push({ text: '守卫抵消了白狼王的消除', player: p, kind: 'card' });
-          return { ok: true };
-        }
+        const prot = (pd.data.protected as Player[] | undefined) ?? [];
         let n = 0;
         for (const k of sel) {
           const c = keyToCoord(k);
-          if (this.board.get(c.x, c.y) === o && this.board.remove(c.x, c.y)) n++;
+          if (this.board.get(c.x, c.y) !== o) continue;
+          if (prot.includes(o)) continue;
+          if (this.board.remove(c.x, c.y)) n++;
         }
         this.log.push({ text: `白狼王：消除对方 ${n} 子`, player: p, kind: 'card' });
         return { ok: true };
@@ -761,6 +783,26 @@ export class Game {
         if (n > 0) this.checkCommoner(p);
         return { ok: true };
       }
+      case 'judge-hunter': {
+        const caster = other(p);
+        const prot = this.judgeProtected;
+        let n = 0;
+        for (const k of sel) {
+          const c = keyToCoord(k);
+          if (this.board.get(c.x, c.y) !== caster) continue;
+          if (prot.includes(caster)) continue;
+          if (this.board.remove(c.x, c.y)) n++;
+        }
+        this.log.push({ text: `猎人：消除对方 ${n} 子`, player: p, kind: 'card' });
+        this.pumpJudge();
+        return { ok: true };
+      }
+      case 'judge-bomber': {
+        const c = keyToCoord(sel[0]);
+        this.clearArea(c.x, c.y, this.judgeProtected);
+        this.pumpJudge();
+        return { ok: true };
+      }
       default:
         return { ok: false, msg: '未知的选择' };
     }
@@ -780,7 +822,7 @@ export class Game {
     this.log.push({ text: `老流氓被展示：弃置并摸 ${got} 张`, player: target, kind: 'card' });
   }
 
-  private applyCard(id: string, p: Player, flags: { eliminationBlocked?: boolean } = {}): PlayResult {
+  private applyCard(id: string, p: Player, flags: { protectedPlayers?: Player[] } = {}): PlayResult {
     const o = other(p);
     switch (id) {
       case 'werewolf':
@@ -893,14 +935,12 @@ export class Game {
         this.pending = {
           player: p,
           kind: 'enemyStones',
-          prompt: flags.eliminationBlocked
-            ? '守卫抵消了这次消除，可以直接确认'
-            : '女巫：选择要消除的对方棋子（0-2 颗）',
+          prompt: '女巫：选择要消除的对方棋子（0-2 颗）',
           min: 0,
-          max: flags.eliminationBlocked ? 0 : 2,
+          max: 2,
           effect: 'witch',
           stage: 1,
-          data: { block: flags.eliminationBlocked === true },
+          data: { protected: flags.protectedPlayers ?? [] },
         };
         return { ok: true };
       case 'whiteWolfKing':
@@ -912,7 +952,7 @@ export class Game {
           max: 2,
           effect: 'whiteWolfKing-own',
           stage: 1,
-          data: { block: flags.eliminationBlocked === true },
+          data: { protected: flags.protectedPlayers ?? [] },
         };
         return { ok: true };
       case 'wolfBeauty':
@@ -1069,6 +1109,13 @@ export class Game {
   optionCoords(kind: PendingKind, player: Player): Coord[] {
     if (kind === 'enemyStones') return this.board.stonesOf(other(player));
     if (kind === 'ownStones') return this.board.stonesOf(player);
+    if (kind === 'cell') {
+      const out: Coord[] = [];
+      for (let y = 0; y < this.board.size; y++) {
+        for (let x = 0; x < this.board.size; x++) out.push({ x, y });
+      }
+      return out;
+    }
     return [];
   }
 

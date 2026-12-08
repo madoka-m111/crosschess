@@ -363,6 +363,10 @@ function give(g: Game, id: string, times = 1): void {
       g.respond(null);
       continue;
     }
+    if (g.pending) {
+      g.choose(g.pending.kind === 'cell' ? [0] : []);
+      continue;
+    }
     if (g.phase === 'play') {
       g.endPlay();
       continue;
@@ -430,12 +434,12 @@ function give(g: Game, id: string, times = 1): void {
   const witch = g.hands[0][g.hands[0].length - 1].uid;
   g.playCard(witch);
   g.respond(g.hands[1][0].uid);
-  assert.equal(g.pending?.max, 0, '守卫让女巫无法选目标');
-  g.choose([]);
+  assert.equal(g.pending?.max, 2, '守卫不再取消整次消除');
+  g.choose([3 * 16 + 3]);
   assert.equal(g.board.get(3, 3), 1, '棋子被保住');
 }
 
-// 判定窗口：猎人拆除十字连线，对局继续
+// 判定窗口：猎人点选 5 颗拆线，对局继续
 {
   const g = freshGame();
   for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
@@ -444,10 +448,26 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.place(9, 0), true);
   assert.equal(g.window?.kind, 'judge', '十字连线应开启判定窗口');
   g.respond(g.hands[1][0].uid);
-  assert.equal(g.window, null);
+  assert.equal(g.pending?.kind, 'enemyStones', '猎人需要点选目标');
+  assert.equal(g.choose([0, 1, 2, 3, 4]).ok, true);
   assert.equal(g.winner, null, '线被拆掉，没有获胜');
   assert.equal(g.board.hasWinLine(0), false);
   assert.equal(g.phase, 'play', '对局继续');
+}
+
+// 判定窗口：炸弹人点选 5×5 中心
+{
+  const g = freshGame();
+  for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
+  g.hands[1] = [makeCard('bomber')];
+  g.endPlay();
+  g.place(9, 0);
+  assert.equal(g.window?.kind, 'judge');
+  g.respond(g.hands[1][0].uid);
+  assert.equal(g.pending?.kind, 'cell', '炸弹人需要选区域中心');
+  assert.equal(g.choose([4]).ok, true, '选 (4,0) 作为中心');
+  assert.equal(g.board.hasWinLine(0), false);
+  assert.equal(g.phase, 'play');
 }
 
 // 判定窗口：没人能响应时，咒狐反杀

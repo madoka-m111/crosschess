@@ -265,6 +265,22 @@ function drawBoard(): void {
     }
   }
 
+  // 炸弹人：显示 5×5 区域预览
+  if (snap.pending?.you && snap.pending.kind === 'cell' && selection.length > 0) {
+    const k = selection[0];
+    const cx = k % 16;
+    const cy = Math.floor(k / 16);
+    const x0 = Math.max(0, cx - 2);
+    const y0 = Math.max(0, cy - 2);
+    const x1 = Math.min(SIZE - 1, cx + 2);
+    const y1 = Math.min(SIZE - 1, cy + 2);
+    ctx.fillStyle = 'rgba(217, 120, 76, 0.18)';
+    ctx.fillRect(px(x0) - cell * 0.5, px(y0) - cell * 0.5, (x1 - x0 + 1) * cell, (y1 - y0 + 1) * cell);
+    ctx.strokeStyle = 'rgba(217, 120, 76, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px(x0) - cell * 0.5, px(y0) - cell * 0.5, (x1 - x0 + 1) * cell, (y1 - y0 + 1) * cell);
+  }
+
   if (hover && myTurn() && stoneAt(hover.x, hover.y) === null) {
     ctx.beginPath();
     ctx.arc(px(hover.x), px(hover.y), cell * 0.42, 0, Math.PI * 2);
@@ -372,6 +388,8 @@ function render(): void {
               `<button class="card ${c.c} ${selection.includes(c.uid) ? 'sel' : ''}" data-sel="${c.uid}">${c.n}</button>`,
           )
           .join('') || '<span class="hint">没有可选的手牌</span>';
+    } else if (pd.kind === 'cell') {
+      el.pendingList.innerHTML = '<span class="hint">点击棋盘任意交叉点，选 5×5 的中心</span>';
     } else {
       el.pendingList.innerHTML = '<span class="hint">点击棋盘上虚线圈出的棋子</span>';
     }
@@ -461,6 +479,12 @@ canvas.addEventListener('click', (ev) => {
     const i = selection.indexOf(k);
     if (i >= 0) selection.splice(i, 1);
     else if (selection.length < pd.max) selection.push(k);
+    render();
+    return;
+  }
+
+  if (pd && pd.you && pd.kind === 'cell') {
+    selection = [stoneKey(pos.x, pos.y)];
     render();
     return;
   }
