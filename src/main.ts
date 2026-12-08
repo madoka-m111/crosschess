@@ -1,6 +1,6 @@
 import './style.css';
 import { SIZE } from './board.ts';
-import { CARD_BY_ID, CATEGORY_NAMES } from './cards.ts';
+import { CARDS, CARD_BY_ID, CATEGORY_NAMES } from './cards.ts';
 import type { HandCard, Side, Snapshot } from './protocol.ts';
 import { createRoomClient, type RoomClient } from './net.ts';
 import { renderCardsHtml, renderRulesHtml } from './guide.ts';
@@ -197,6 +197,27 @@ function cardTile(c: HandCard, responding = false): string {
     .filter(Boolean)
     .join(' ');
   return `<button class="${cls}" data-uid="${c.uid}" title="${c.n}"><img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
+}
+
+/** 对局记录里把牌名变成可点击的按钮。 */
+const CARD_NAME_TO_ID = new Map(CARDS.map((c) => [c.name, c.id]));
+const CARD_NAME_RE = new RegExp(
+  [...CARD_NAME_TO_ID.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|'),
+  'g',
+);
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch);
+}
+
+function logHtml(text: string): string {
+  return escapeHtml(text).replace(CARD_NAME_RE, (m) => {
+    const id = CARD_NAME_TO_ID.get(m);
+    return id ? `<button class="log-card" data-card-id="${id}">${m}</button>` : m;
+  });
 }
 
 const cell = (VIEW - PAD * 2) / (SIZE - 1);
@@ -506,7 +527,7 @@ function render(): void {
   el.log.innerHTML = snap.log
     .map((entry) => {
       const cls = entry.kind === 'win' ? 'win' : entry.kind === 'card' ? 'card' : entry.player === snap!.side ? 'self' : '';
-      return `<div class="row ${cls}">${entry.text}</div>`;
+      return `<div class="row ${cls}">${logHtml(entry.text)}</div>`;
     })
     .join('');
   el.log.scrollTop = el.log.scrollHeight;
@@ -781,6 +802,29 @@ function openGuide(kind: 'rules' | 'cards'): void {
 function closeGuide(): void {
   el.modal.hidden = true;
 }
+
+function openCardDetail(id: string): void {
+  const def = CARD_BY_ID[id];
+  if (!def) return;
+  el.modalTitle.textContent = '卡牌介绍';
+  el.modalBody.innerHTML = `
+    <div class="card-detail">
+      <img src="${cardImage(def.id)}" alt="${escapeHtml(def.name)}" />
+      <div class="card-detail-body">
+        <h4>${escapeHtml(def.name)}</h4>
+        <p class="cat ${def.category}">${CATEGORY_NAMES[def.category]}牌 · 牌堆 ${def.copies} 张</p>
+        <p>${escapeHtml(def.text)}</p>
+      </div>
+    </div>`;
+  el.modal.hidden = false;
+  el.modalBody.scrollTop = 0;
+}
+
+el.log.addEventListener('click', (ev) => {
+  const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
+  const id = btn?.dataset.cardId;
+  if (id) openCardDetail(id);
+});
 
 document.querySelector('#lobby-rules')!.addEventListener('click', () => openGuide('rules'));
 document.querySelector('#lobby-cards')!.addEventListener('click', () => openGuide('cards'));

@@ -439,3 +439,27 @@ button.card.back {
   transform: translateY(-4px);
 }
 .hand-card.respond img { filter: none; }
+
+/* ---------- 记录里的牌名 ---------- */
+
+.log-card {
+  display: inline;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px dashed rgba(217, 169, 76, 0.6);
+  background: none;
+  color: #e8c477;
+  font: inherit;
+  cursor: pointer;
+}
+.log-card:hover { color: #fff; border-bottom-color: #fff; }
+
+.card-detail { display: flex; gap: 18px; flex-wrap: wrap; }
+.card-detail img { width: 200px; border-radius: 10px; }
+.card-detail-body { flex: 1; min-width: 220px; }
+.card-detail-body h4 { margin: 0 0 6px; font-size: 18px; color: var(--gold); letter-spacing: 2px; }
+.card-detail-body .cat { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.card-detail-body .cat.shu { color: var(--shu); }
+.card-detail-body .cat.yi { color: var(--yi); }
+.card-detail-body .cat.tan { color: var(--tan); }
+.card-detail-body p { margin: 0; font-size: 14px; line-height: 1.8; color: #d6c8b4; }
