@@ -78,6 +78,21 @@ Toy 的硬约束和对应处理：
 node scripts/serve-static.ts dist-toy     # http://127.0.0.1:4180
 ```
 
+## 部署到 GitHub Pages（免费，P2P）
+
+仓库里带了 `.github/workflows/deploy-pages.yml`：推到 `main` 就自动构建 `dist-toy` 并发到 Pages，不需要买服务器。
+
+1. 在 GitHub 新建一个**公开**仓库（免费版 Pages 只对公开仓库开放）
+2. 推代码（见下方命令）
+3. 仓库 Settings → Pages → Source 选 **GitHub Actions**
+4. 等 Actions 跑完，地址是 `https://<用户名>.github.io/<仓库名>/`
+
+注意：
+
+- 这是 P2P 版，房主要一直开着页面，房间才存在
+- 双方都要能连上 PeerJS 公共信令；`github.io` 在国内访问不稳定，打不开的话挂梯子或换 Cloudflare Pages
+- 页面跑在 `/<仓库名>/` 子路径下，`base: './'` 已经处理好了
+
 ## 命令
 
 | 命令 | 作用 |
