@@ -433,3 +433,9 @@ button.card.back {
 .codex-head b { font-size: 13px; }
 .codex-count { margin-left: auto; font-size: 11px; color: var(--muted); }
 .codex-body p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #c8b8a2; }
+
+.hand-card.respond {
+  box-shadow: 0 0 0 2px var(--shu), 0 0 18px rgba(127, 164, 216, 0.45);
+  transform: translateY(-4px);
+}
+.hand-card.respond img { filter: none; }

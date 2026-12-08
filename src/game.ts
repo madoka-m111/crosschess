@@ -428,7 +428,10 @@ export class Game {
       this.resolveWindow();
       return;
     }
-    if (!this.hasReaction(w.priority)) {
+    // 不能响应自己刚打出的那张牌：栈顶是本人时直接当作放弃
+    const top = w.stack[w.stack.length - 1];
+    const respondingToOwn = top !== undefined && top.player === w.priority;
+    if (respondingToOwn || !this.hasReaction(w.priority)) {
       w.passes++;
       w.priority = other(w.priority);
       this.advanceWindow();

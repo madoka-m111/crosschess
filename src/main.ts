@@ -190,8 +190,10 @@ function cardImage(id: string): string {
   return `${import.meta.env.BASE_URL}cards/${id}.webp`;
 }
 
-function cardTile(c: HandCard): string {
-  const cls = ['hand-card', c.ok ? '' : 'dim', previewUid === c.uid ? 'preview' : ''].join(' ');
+function cardTile(c: HandCard, responding = false): string {
+  const cls = ['hand-card', c.ok || responding ? '' : 'dim', previewUid === c.uid ? 'preview' : '', responding ? 'respond' : '']
+    .filter(Boolean)
+    .join(' ');
   return `<button class="${cls}" data-uid="${c.uid}" title="${c.n}"><img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
 }
 
@@ -425,8 +427,9 @@ function render(): void {
     ? `<span class="player-name">${sideName(snap.side === 0 ? 1 : 0)}</span><span class="meta">${snap.oppCount} 张 · 未公开</span>`
     : '<span class="meta">对手未连接</span>';
 
+  const respondable = new Set(snap.window && snap.window.you ? snap.window.options.map((o) => o.uid) : []);
   el.handStrip.innerHTML = snap.you.length
-    ? snap.you.map((c) => cardTile(c)).join('')
+    ? snap.you.map((c) => cardTile(c, respondable.has(c.uid))).join('')
     : '<span class="hint">手牌是空的</span>';
 
   const preview = snap.you.find((c) => c.uid === previewUid) ?? null;
@@ -633,11 +636,21 @@ document.querySelector('#leave')!.addEventListener('click', () => {
 el.restart.addEventListener('click', () => room?.restart());
 el.again.addEventListener('click', () => room?.restart());
 
-// 手牌：第一次点看效果，第二次点才打出
+// 手牌：第一次点看效果，第二次点才打出；响应窗口期间直接出高亮的术牌
 el.handStrip.addEventListener('click', (ev) => {
   const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-uid]');
   if (!btn || !snap) return;
   const uid = Number(btn.dataset.uid);
+
+  if (snap.window && snap.window.you) {
+    if (snap.window.options.some((o) => o.uid === uid)) {
+      room?.respond(uid);
+      return;
+    }
+    showToast('响应阶段只能打出高亮的术牌');
+    return;
+  }
+
   if (previewUid !== uid) {
     previewUid = uid;
     render();

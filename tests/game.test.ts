@@ -548,5 +548,17 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.pending?.hidden, true, '盗贼看不到牌面');
 }
 
+// 出牌方不会被要求响应自己刚打出的牌
+{
+  const g = freshGame();
+  g.board.place(3, 3, 1);
+  g.hands[0] = [makeCard('witch'), makeCard('idiot')];
+  g.hands[1] = [];
+  const witch = g.hands[0][0].uid;
+  assert.equal(g.playCard(witch).ok, true);
+  assert.equal(g.window, null, '对方没术牌，直接把窗口结算掉，不能反过来问出牌方');
+  assert.equal(g.pending?.effect, 'witch', '女巫正常进入选目标');
+}
+
 console.log('game.test.ts 全部通过');
 

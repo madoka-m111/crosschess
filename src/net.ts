@@ -343,7 +343,15 @@ export class PeerRoom implements RoomClient {
       this.sendToGuest({ t: 'respond', uid });
       return;
     }
-    this.hostAction((g) => g.respond(uid));
+    // 响应权按窗口优先级判断，和“当前回合玩家”无关
+    const w = this.game?.window;
+    if (!this.game || !w || w.priority !== 0) {
+      this.handlers.onError('还没轮到你响应');
+      return;
+    }
+    const res = this.game.respond(uid);
+    if (!res.ok) this.handlers.onError(res.msg ?? '响应无效');
+    this.push();
   }
 
   close(): void {
