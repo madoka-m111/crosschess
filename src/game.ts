@@ -28,6 +28,8 @@ export interface Pending {
   effect: string;
   stage: number;
   data: Record<string, unknown>;
+  /** 选项是否隐藏牌面（盗贼、奇迹商人这类盲选）。 */
+  hidden?: boolean;
 }
 
 export type WindowKind = 'card' | 'judge';
@@ -291,7 +293,7 @@ export class Game {
     return { ok: true };
   }
 
-  playCard(uid: number): PlayResult {
+  playCard(uid: number, skipCrow = false): PlayResult {
     if (this.phase !== 'play') return { ok: false, msg: '现在不在出牌阶段' };
     if (this.pending) return { ok: false, msg: '请先完成当前选择' };
     if (this.turnNoCard) return { ok: false, msg: '你本回合不能使用牌' };
@@ -306,16 +308,22 @@ export class Game {
       return { ok: false, msg: '狼美人指定了你这回合只能出那张牌' };
     }
 
-    // 乌鸦：出牌前必须先弃一张
-    if (this.crowTax[this.current] > 0 && this.hands[this.current].length > 1) {
-      this.crowTax[this.current]--;
-      const sacrificed = this.hands[this.current].find((c) => c.uid !== uid);
-      if (sacrificed) {
-        const i = this.hands[this.current].findIndex((c) => c.uid === sacrificed.uid);
-        this.hands[this.current].splice(i, 1);
-        this.discard.push(sacrificed);
-        this.log.push({ text: `乌鸦：先弃置 ${cardName(sacrificed)}`, player: this.current, kind: 'card' });
+    // 乌鸦：出牌前必须先弃一张（由玩家自己挑）
+    if (!skipCrow && this.crowTax[this.current] > 0) {
+      if (this.hands[this.current].length <= 1) {
+        return { ok: false, msg: '乌鸦：必须先弃一张牌，但手里只剩这一张，无法出牌' };
       }
+      this.pending = {
+        player: this.current,
+        kind: 'ownCards',
+        prompt: '乌鸦：先弃一张牌，再打出这张',
+        min: 1,
+        max: 1,
+        effect: 'crow-discard',
+        stage: 1,
+        data: { uid },
+      };
+      return { ok: true };
     }
 
     this.hands[this.current].splice(this.hands[this.current].findIndex((c) => c.uid === uid), 1);
@@ -337,23 +345,20 @@ export class Game {
     this.playedAny = true;
 
     const caster = this.current;
-    if (this.hasReaction(other(caster), 'card', ELIMINATING.has(def.id))) {
-      this.phase = 'window';
-      this.window = {
-        kind: 'card',
-        caster,
-        priority: other(caster),
-        passes: 0,
-        stack: [{ player: caster, cardId: def.id, uid, card, negated: false, reflected: false }],
-        triggerCardId: def.id,
-        triggerCard: card,
-        eliminating: ELIMINATING.has(def.id),
-        prompt: `${PLAYER_NAMES[caster]}打出 ${def.name}`,
-      };
-      this.advanceWindow();
-      return { ok: true };
-    }
-    return this.executeCard(def.id, caster, card, {});
+    this.phase = 'window';
+    this.window = {
+      kind: 'card',
+      caster,
+      priority: other(caster),
+      passes: 0,
+      stack: [{ player: caster, cardId: def.id, uid, card, negated: false, reflected: false }],
+      triggerCardId: def.id,
+      triggerCard: card,
+      eliminating: ELIMINATING.has(def.id),
+      prompt: `${PLAYER_NAMES[caster]}打出 ${def.name}`,
+    };
+    this.advanceWindow();
+    return { ok: true };
   }
 
   private isFreeCard(id: string, p: Player): boolean {
@@ -388,13 +393,21 @@ export class Game {
     return ids;
   }
 
-  reactionCards(player: Player, kind: WindowKind, eliminating: boolean): CardInstance[] {
-    const ids = this.reactionIds(kind, eliminating);
-    return this.hands[player].filter((c) => ids.includes(c.defId));
+  reactionCards(player: Player): CardInstance[] {
+    const w = this.window;
+    if (!w) return [];
+    const ids = this.reactionIds(w.kind, w.eliminating);
+    const top = w.stack[w.stack.length - 1];
+    const topIsShu = top ? CARD_BY_ID[top.cardId]?.category === 'shu' : false;
+    return this.hands[player].filter((c) => {
+      // 摄梦人只能反制术牌，不能直接冲着义牌/贪牌用
+      if (c.defId === 'dreamweaver') return topIsShu && w.stack.length > 1;
+      return ids.includes(c.defId);
+    });
   }
 
-  private hasReaction(player: Player, kind: WindowKind, eliminating: boolean): boolean {
-    return this.reactionCards(player, kind, eliminating).length > 0;
+  private hasReaction(player: Player): boolean {
+    return this.reactionCards(player).length > 0;
   }
 
   private advanceWindow(): void {
@@ -404,7 +417,7 @@ export class Game {
       this.resolveWindow();
       return;
     }
-    if (!this.hasReaction(w.priority, w.kind, w.eliminating)) {
+    if (!this.hasReaction(w.priority)) {
       w.passes++;
       w.priority = other(w.priority);
       this.advanceWindow();
@@ -422,7 +435,7 @@ export class Game {
     }
     const card = this.hands[w.priority].find((c) => c.uid === uid);
     if (!card) return { ok: false, msg: '手牌里没有这张' };
-    const allowed = this.reactionCards(w.priority, w.kind, w.eliminating).some((c) => c.uid === uid);
+    const allowed = this.reactionCards(w.priority).some((c) => c.uid === uid);
     if (!allowed) return { ok: false, msg: '这张牌现在不能用' };
     const i = this.hands[w.priority].findIndex((c) => c.uid === uid);
     this.hands[w.priority].splice(i, 1);
@@ -783,6 +796,16 @@ export class Game {
         if (n > 0) this.checkCommoner(p);
         return { ok: true };
       }
+      case 'crow-discard': {
+        const chosen = sel[0];
+        const i = this.hands[p].findIndex((c) => c.uid === chosen);
+        if (i < 0) return { ok: false, msg: '手牌里没有这张' };
+        const [card] = this.hands[p].splice(i, 1);
+        this.discard.push(card);
+        this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
+        this.log.push({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        return this.playCard(Number(pd.data.uid), true);
+      }
       case 'judge-hunter': {
         const caster = other(p);
         const prot = this.judgeProtected;
@@ -971,24 +994,26 @@ export class Game {
         this.pending = {
           player: p,
           kind: 'enemyCards',
-          prompt: '奇迹商人：选择获得对方一张手牌',
+          prompt: '奇迹商人：盲选获得对方一张手牌',
           min: 1,
           max: 1,
           effect: 'miracleMerchant-gain',
           stage: 1,
           data: {},
+          hidden: true,
         };
         return { ok: true };
       case 'thief':
         this.pending = {
           player: p,
           kind: 'enemyCards',
-          prompt: '盗贼：选择获得对方两张手牌',
+          prompt: '盗贼：盲选获得对方两张手牌',
           min: 1,
           max: 2,
           effect: 'thief',
           stage: 1,
           data: {},
+          hidden: true,
         };
         return { ok: true };
       default:
@@ -1068,23 +1093,19 @@ export class Game {
     this.trimHand(p);
 
     if (winLine) {
-      if (this.hasReaction(other(p), 'judge', true) || this.hasReaction(p, 'judge', true)) {
-        this.phase = 'window';
-        this.window = {
-          kind: 'judge',
-          caster: p,
-          priority: other(p),
-          passes: 0,
-          stack: [],
-          triggerCardId: '',
-          triggerCard: null,
-          eliminating: true,
-          prompt: `${PLAYER_NAMES[p]}达成十字连线，判定窗口开启`,
-        };
-        this.advanceWindow();
-        return;
-      }
-      this.finishJudgement(p);
+      this.phase = 'window';
+      this.window = {
+        kind: 'judge',
+        caster: p,
+        priority: other(p),
+        passes: 0,
+        stack: [],
+        triggerCardId: '',
+        triggerCard: null,
+        eliminating: true,
+        prompt: `${PLAYER_NAMES[p]}达成十字连线，判定窗口开启`,
+      };
+      this.advanceWindow();
       return;
     }
 

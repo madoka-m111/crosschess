@@ -309,3 +309,9 @@ button.card:disabled { opacity: 0.4; cursor: not-allowed; }
 .pendingbar #pending-count { color: var(--muted); font-size: 12px; margin-left: auto; }
 .pending-list { display: flex; flex-wrap: wrap; gap: 6px; }
 button.card.sel { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+
+button.card.back {
+  background: repeating-linear-gradient(45deg, #241c14, #241c14 4px, #2f251b 4px, #2f251b 8px);
+  color: var(--muted);
+  letter-spacing: 2px;
+}

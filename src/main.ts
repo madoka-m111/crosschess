@@ -383,10 +383,11 @@ function render(): void {
     if (pd.kind === 'enemyCards' || pd.kind === 'ownCards') {
       el.pendingList.innerHTML =
         pd.cards
-          .map(
-            (c) =>
-              `<button class="card ${c.c} ${selection.includes(c.uid) ? 'sel' : ''}" data-sel="${c.uid}">${c.n}</button>`,
-          )
+          .map((c) => {
+            const cls = pd.hidden ? 'back' : c.c;
+            const label = pd.hidden ? '?' : c.n;
+            return `<button class="card ${cls} ${selection.includes(c.uid) ? 'sel' : ''}" data-sel="${c.uid}">${label}</button>`;
+          })
           .join('') || '<span class="hint">没有可选的手牌</span>';
     } else if (pd.kind === 'cell') {
       el.pendingList.innerHTML = '<span class="hint">点击棋盘任意交叉点，选 5×5 的中心</span>';
@@ -430,19 +431,28 @@ function render(): void {
     el.banner.classList.remove('show');
   }
 
-  el.hint.textContent = !snap.oppConnected
+  const hint = !snap.oppConnected
     ? TRANSPORT === 'peer'
       ? '把链接发给朋友；直连房间需要房主一直开着页面'
       : '把链接发给朋友，等他进房间'
-    : snap.phase === 'over'
-      ? ''
-      : snap.phase === 'play'
-        ? yours
-          ? '出牌阶段：点手牌出牌，或摸一张，也可以直接进入落子'
-          : '等对手出牌'
-        : myTurn()
-          ? '轮到你：点击交叉点落子'
-          : '等对手落子';
+    : snap.window
+      ? snap.window.you
+        ? '轮到你用术牌响应'
+        : '等对手响应'
+      : snap.pending
+        ? snap.pending.you
+          ? snap.pending.prompt
+          : '等对手选择目标'
+        : snap.phase === 'over'
+          ? ''
+          : snap.phase === 'play'
+            ? yours
+              ? '出牌阶段：点手牌出牌，或摸一张，也可以直接进入落子'
+              : '等对手出牌'
+            : myTurn()
+              ? '轮到你：点击交叉点落子'
+              : '等对手落子';
+  el.hint.textContent = hint;
 }
 
 function boardPos(ev: MouseEvent): { x: number; y: number } | null {

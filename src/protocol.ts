@@ -13,6 +13,7 @@ export interface PendingView {
   min: number;
   max: number;
   you: boolean;
+  hidden: boolean;
   stones: { x: number; y: number }[];
   cards: { uid: number; n: string; c: Category }[];
 }
@@ -71,13 +72,14 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
         min: pd.min,
         max: pd.max,
         you: pd.player === side,
+        hidden: pd.hidden === true,
         stones: pd.player === side ? game.optionCoords(pd.kind, pd.player) : [],
         cards:
           pd.player === side
             ? game.optionCards(pd.kind, pd.player).map((c) => ({
                 uid: c.uid,
-                n: cardName(c),
-                c: CARD_BY_ID[c.defId]?.category ?? 'shu',
+                n: pd.hidden ? '?' : cardName(c),
+                c: pd.hidden ? ('shu' as Category) : (CARD_BY_ID[c.defId]?.category ?? 'shu'),
               }))
             : [],
       }
@@ -90,7 +92,7 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
         you: w.priority === side,
         options:
           w.priority === side
-            ? game.reactionCards(side, w.kind, w.eliminating).map((c) => ({
+            ? game.reactionCards(side).map((c) => ({
                 uid: c.uid,
                 n: cardName(c),
                 c: CARD_BY_ID[c.defId]?.category ?? 'shu',

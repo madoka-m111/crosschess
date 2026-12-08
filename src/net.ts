@@ -221,8 +221,9 @@ export class PeerRoom implements RoomClient {
       return;
     }
     if (msg.t === 'choose') {
-      if (this.game.current !== 1) {
-        this.sendToGuest({ t: 'error', msg: '还没轮到你' });
+      const pd = this.game.pending;
+      if (!pd || pd.player !== 1) {
+        this.sendToGuest({ t: 'error', msg: '还没轮到你选择' });
         return;
       }
       const sel = Array.isArray(msg.sel) ? (msg.sel as unknown[]).map(Number) : [];
@@ -324,7 +325,14 @@ export class PeerRoom implements RoomClient {
       this.sendToGuest({ t: 'choose', sel });
       return;
     }
-    this.hostAction((g) => g.choose(sel));
+    if (!this.game) return;
+    if (!this.game.pending || this.game.pending.player !== 0) {
+      this.handlers.onError('现在不该你选择');
+      return;
+    }
+    const res = this.game.choose(sel);
+    if (!res.ok) this.handlers.onError(res.msg ?? '选择无效');
+    this.push();
   }
 
   respond(uid: number | null): void {

@@ -308,7 +308,7 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.extraPlacement, 0, '被骑士无效，没有额外落子');
 }
 
-// 乌鸦：对方出牌前要先弃一张
+// 乌鸦：出牌前要自己选一张弃掉
 {
   const g = freshGame();
   give(g, 'crow');
@@ -320,8 +320,26 @@ function give(g: Game, id: string, times = 1): void {
   const handBefore = g.hands[1].length;
   give(g, 'werewolf');
   const tan = g.hands[1][g.hands[1].length - 1].uid;
-  g.playCard(tan);
-  assert.equal(g.hands[1].length, handBefore - 1, '先弃一张再出牌');
+  assert.equal(g.playCard(tan).ok, true);
+  assert.equal(g.pending?.effect, 'crow-discard', '先要求弃牌');
+  const sacrifice = g.hands[1].find((c) => c.uid !== tan)!.uid;
+  assert.equal(g.choose([sacrifice]).ok, true);
+  assert.equal(g.hands[1].length, handBefore - 1, '弃一张 + 打出一张');
+  assert.equal(g.crowTax[1], 1);
+  assert.equal(g.extraPlacement, 1, '狼人生效');
+}
+
+// 摄梦人不能直接反制义牌，只能反制术牌
+{
+  const g = freshGame();
+  g.board.place(3, 3, 1);
+  g.hands[1] = [makeCard('dreamweaver')];
+  give(g, 'witch');
+  const witch = g.hands[0][g.hands[0].length - 1].uid;
+  g.playCard(witch);
+  assert.equal(g.window, null, '没有合法响应，窗口直接结算');
+  assert.equal(g.pending?.effect, 'witch', '女巫正常生效');
+  assert.equal(g.hands[1].some((c) => c.defId === 'dreamweaver'), true, '摄梦人没被打出');
 }
 
 // 守墓人 / 石像鬼：随机使用不崩溃
@@ -491,6 +509,34 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.hands[1].some((c) => c.defId === 'oldRogue'), false, '老流氓被弃');
   assert.equal(g.hands[1].some((c) => c.defId === 'foxSpirit'), false, '咒狐被弃');
   assert.ok(g.discard.some((c) => c.defId === 'foxSpirit'));
+}
+
+// 恶灵骑士反弹后，选目标的人变成对手，当前回合玩家不变
+{
+  const g = freshGame();
+  g.board.place(3, 3, 0);
+  g.board.place(4, 4, 0);
+  g.hands[0] = [makeCard('witch')];
+  g.hands[1] = [makeCard('undeadKnight')];
+  const witch = g.hands[0][0].uid;
+  assert.equal(g.playCard(witch).ok, true);
+  assert.equal(g.window?.priority, 1);
+  assert.equal(g.respond(g.hands[1][0].uid).ok, true);
+  assert.equal(g.window, null, '窗口结算');
+  assert.equal(g.current, 0, '回合还是施放者的');
+  assert.equal(g.pending?.player, 1, '但选目标的是反弹后的承受方');
+  assert.equal(g.choose([3 * 16 + 3]).ok, true);
+  assert.equal(g.board.get(3, 3), null, '反弹后消掉施放者自己的子');
+}
+
+// 盗贼/奇迹商人盲选：pending 标记 hidden
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('werewolf'), makeCard('wolfKing')];
+  give(g, 'thief');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.pending?.hidden, true, '盗贼看不到牌面');
 }
 
 console.log('game.test.ts 全部通过');

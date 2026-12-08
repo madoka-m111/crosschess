@@ -238,8 +238,14 @@ wss.on('connection', (ws: WebSocket) => {
 
     if (msg.t === 'choose') {
       const g = room.game;
-      if (client.side !== g.current) {
-        send(ws, { t: 'error', msg: '还没轮到你' });
+      const pd = g.pending;
+      if (!pd) {
+        send(ws, { t: 'error', msg: '现在没有待选择的效果' });
+        return;
+      }
+      // 选目标的人不一定是当前回合玩家（例如恶灵骑士反弹、判定窗口里的猎人）
+      if (client.side !== pd.player) {
+        send(ws, { t: 'error', msg: '还没轮到你选择' });
         return;
       }
       const sel = Array.isArray(msg.sel) ? (msg.sel as unknown[]).map(Number) : [];
