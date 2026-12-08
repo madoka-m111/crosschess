@@ -10,7 +10,7 @@ const TRANSPORT = (import.meta.env.VITE_TRANSPORT as string | undefined) ?? 'ws'
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <div class="shell" id="shell">
-    <main>
+    <aside class="side">
       <div class="brand">
         <h1>十字棋</h1>
         <span class="sub">15×15 · 十子连线 · 牌组对战</span>
@@ -43,6 +43,36 @@ app.innerHTML = `
         <div class="pending-list" id="window-list"></div>
         <button id="window-pass">放弃响应</button>
       </div>
+      <div class="panel">
+        <h3>对手</h3>
+        <div class="opp-info" id="opp-info">未连接</div>
+      </div>
+      <div class="panel">
+        <h3>房间</h3>
+        <div class="room-code" id="room-code">----</div>
+        <div class="link-row">
+          <input id="share" readonly value="" />
+          <button id="copy">复制</button>
+        </div>
+        <div class="lan-line" id="lan-line" hidden title="点击复制"></div>
+      </div>
+      <div class="hand-area" id="hand-area">
+        <div class="card-tip" id="card-tip" hidden>
+          <div class="tip-head">
+            <span class="tip-name" id="tip-name"></span>
+            <span class="tip-cat" id="tip-cat"></span>
+          </div>
+          <p class="tip-text" id="tip-text"></p>
+          <p class="tip-hint">再点一次这张牌打出</p>
+        </div>
+        <div class="hand-strip" id="hand-strip"></div>
+      </div>
+      <div class="panel">
+        <h3>对局记录</h3>
+        <div class="log" id="log"></div>
+      </div>
+    </aside>
+    <main>
       <div class="board-wrap">
         <canvas id="board" width="660" height="660"></canvas>
         <div class="banner" id="banner">
@@ -61,37 +91,7 @@ app.innerHTML = `
         </div>
       </div>
       <p class="hint" id="hint">点击交叉点落子</p>
-      <div class="hand-area" id="hand-area">
-        <div class="card-tip" id="card-tip" hidden>
-          <div class="tip-head">
-            <span class="tip-name" id="tip-name"></span>
-            <span class="tip-cat" id="tip-cat"></span>
-          </div>
-          <p class="tip-text" id="tip-text"></p>
-          <p class="tip-hint">再点一次这张牌打出</p>
-        </div>
-        <div class="hand-strip" id="hand-strip"></div>
-      </div>
     </main>
-    <aside class="side">
-      <div class="panel">
-        <h3>对手</h3>
-        <div class="opp-info" id="opp-info">未连接</div>
-      </div>
-      <div class="panel">
-        <h3>房间</h3>
-        <div class="room-code" id="room-code">----</div>
-        <div class="link-row">
-          <input id="share" readonly value="" />
-          <button id="copy">复制</button>
-        </div>
-        <div class="lan-line" id="lan-line" hidden title="点击复制"></div>
-      </div>
-      <div class="panel">
-        <h3>对局记录</h3>
-        <div class="log" id="log"></div>
-      </div>
-    </aside>
   </div>
 
   <div class="lobby" id="lobby">
