@@ -1,5 +1,5 @@
 /**
- * 十字棋房间服务器：静态托管 dist + WebSocket 房间中继。
+ * 狼人杀十子棋房间服务器：静态托管 dist + WebSocket 房间中继。
  * 服务端权威判定，手牌只发给本人。
  */
 import http from 'node:http';
@@ -314,7 +314,7 @@ setInterval(() => {
 }, 60_000).unref();
 
 server.listen(PORT, HOST, () => {
-  console.log(`十字棋服务器已启动： http://127.0.0.1:${PORT}`);
+  console.log(`狼人杀十子棋服务器已启动： http://127.0.0.1:${PORT}`);
   console.log(`房间链接格式： http://<你的地址>:${PORT}/?room=XXXX`);
 });
 

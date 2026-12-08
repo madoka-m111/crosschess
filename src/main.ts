@@ -12,7 +12,7 @@ app.innerHTML = `
   <div class="shell" id="shell">
     <aside class="side">
       <div class="brand">
-        <h1>十字棋</h1>
+        <h1>狼人杀十子棋</h1>
         <span class="sub">15×15 · 十子连线 · 牌组对战</span>
       </div>
       <div class="hud">
@@ -89,7 +89,7 @@ app.innerHTML = `
 
   <div class="lobby" id="lobby">
     <div class="lobby-card">
-      <h1>十字棋</h1>
+      <h1>狼人杀十子棋</h1>
       <p class="sub">开一个房间，把链接发给朋友，两边同时在线就能下。</p>
       <button class="primary" id="create">创建房间</button>
       <div class="or">或者加入朋友的房间</div>
