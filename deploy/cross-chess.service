@@ -1,0 +1,20 @@
+[Unit]
+Description=Cross Chess room server
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/cross-chess
+Environment=NODE_ENV=production
+Environment=PORT=8080
+ExecStart=/usr/bin/node server/index.ts
+Restart=always
+RestartSec=3
+# 让 SIGTERM 能正常关停（服务端会通知客户端后退出）
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

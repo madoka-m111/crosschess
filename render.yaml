@@ -1,0 +1,14 @@
+# Render 一键部署：New > Blueprint 选这个仓库即可
+# 免费 Web 服务：15 分钟无 HTTP/WS 流量会休眠，下次访问冷启动约 1 分钟
+services:
+  - type: web
+    name: cross-chess
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production

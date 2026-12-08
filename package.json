@@ -1,0 +1,25 @@
+{
+  "name": "cross-chess",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:toy": "tsc --noEmit && vite build --mode toy",
+    "preview": "vite preview",
+    "serve": "node server/index.ts",
+    "start": "pnpm build && pnpm serve",
+    "test": "node tests/board.test.ts && node tests/game.test.ts"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.5"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.pnpm-store/
+.npm-cache/
+.edge-profile/
+.shot.png
+*.local
+.env
+dist-toy/
+~$*
+Thumbs.db
+.DS_Store

@@ -1,0 +1,12 @@
+node_modules
+dist
+.pnpm-store
+.npm-cache
+.edge-profile
+.git
+docs
+*.docx
+*.xlsx
+*.png
+.pnpm-workspace-state-v1.json
+dist-toy

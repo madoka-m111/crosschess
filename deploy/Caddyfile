@@ -1,0 +1,5 @@
+# Caddy 会自动申请并续期 Let's Encrypt 证书，也自动处理 WebSocket 升级。
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8080
+}

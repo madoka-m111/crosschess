@@ -1,0 +1,456 @@
+import './style.css';
+import { SIZE } from './board.ts';
+import type { Side, Snapshot } from './protocol.ts';
+import { createRoomClient, type RoomClient } from './net.ts';
+
+const TRANSPORT = (import.meta.env.VITE_TRANSPORT as string | undefined) ?? 'ws';
+
+const app = document.querySelector<HTMLDivElement>('#app')!;
+app.innerHTML = `
+  <div class="shell" id="shell">
+    <main>
+      <div class="brand">
+        <h1>十字棋</h1>
+        <span class="sub">15×15 · 十子连线 · 牌组对战</span>
+      </div>
+      <div class="hud">
+        <span class="turn-dot black" id="turn-dot"></span>
+        <span class="who" id="who">未进入房间</span>
+        <span class="meta" id="meta"></span>
+        <span class="spacer"></span>
+        <span class="room-badge" id="room-badge" hidden></span>
+        <button id="restart" hidden>重开</button>
+        <button id="leave">离开</button>
+      </div>
+      <div class="board-wrap">
+        <canvas id="board" width="660" height="660"></canvas>
+        <div class="banner" id="banner">
+          <div>
+            <h2 id="banner-title"></h2>
+            <p id="banner-sub"></p>
+            <button id="again" hidden>再来一局</button>
+          </div>
+        </div>
+        <div class="waiting" id="waiting" hidden>
+          <div>
+            <p>把链接发给朋友，等他进房间</p>
+            <div class="link-box" id="waiting-link"></div>
+            <button id="copy-waiting">复制链接</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint" id="hint">点击交叉点落子</p>
+    </main>
+    <aside class="side">
+      <div class="panel">
+        <h3>手牌</h3>
+        <div class="player-row"><span class="player-name" id="name-you">你</span><span class="meta" id="count-you"></span></div>
+        <div class="hand" id="hand-you"></div>
+        <div class="player-row" style="margin-top:10px"><span class="player-name" id="name-opp">对手</span><span class="meta" id="count-opp"></span></div>
+        <div class="hand" id="hand-opp"></div>
+      </div>
+      <div class="panel">
+        <h3>房间</h3>
+        <div class="room-code" id="room-code">----</div>
+        <div class="link-row">
+          <input id="share" readonly value="" />
+          <button id="copy">复制</button>
+        </div>
+        <div class="lan-line" id="lan-line" hidden title="点击复制"></div>
+      </div>
+      <div class="panel">
+        <h3>对局记录</h3>
+        <div class="log" id="log"></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="lobby" id="lobby">
+    <div class="lobby-card">
+      <h1>十字棋</h1>
+      <p class="sub">开一个房间，把链接发给朋友，两边同时在线就能下。</p>
+      <button class="primary" id="create">创建房间</button>
+      <div class="or">或者加入朋友的房间</div>
+      <div class="join-row">
+        <input id="code-input" maxlength="4" placeholder="房间码" autocomplete="off" />
+        <button id="join">加入</button>
+      </div>
+      <p class="err" id="lobby-err"></p>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+`;
+
+const canvas = document.querySelector<HTMLCanvasElement>('#board')!;
+const ctx = canvas.getContext('2d')!;
+
+const PAD = 34;
+const VIEW = 660;
+const LETTERS = 'ABCDEFGHIJKLMNO';
+
+const el = {
+  lobby: document.querySelector<HTMLElement>('#lobby')!,
+  lobbyErr: document.querySelector<HTMLElement>('#lobby-err')!,
+  codeInput: document.querySelector<HTMLInputElement>('#code-input')!,
+  turnDot: document.querySelector<HTMLElement>('#turn-dot')!,
+  who: document.querySelector<HTMLElement>('#who')!,
+  meta: document.querySelector<HTMLElement>('#meta')!,
+  roomBadge: document.querySelector<HTMLElement>('#room-badge')!,
+  restart: document.querySelector<HTMLButtonElement>('#restart')!,
+  again: document.querySelector<HTMLButtonElement>('#again')!,
+  waiting: document.querySelector<HTMLElement>('#waiting')!,
+  waitingLink: document.querySelector<HTMLElement>('#waiting-link')!,
+  share: document.querySelector<HTMLInputElement>('#share')!,
+  lanLine: document.querySelector<HTMLElement>('#lan-line')!,
+  roomCode: document.querySelector<HTMLElement>('#room-code')!,
+  handYou: document.querySelector<HTMLElement>('#hand-you')!,
+  handOpp: document.querySelector<HTMLElement>('#hand-opp')!,
+  nameYou: document.querySelector<HTMLElement>('#name-you')!,
+  nameOpp: document.querySelector<HTMLElement>('#name-opp')!,
+  countYou: document.querySelector<HTMLElement>('#count-you')!,
+  countOpp: document.querySelector<HTMLElement>('#count-opp')!,
+  log: document.querySelector<HTMLElement>('#log')!,
+  banner: document.querySelector<HTMLElement>('#banner')!,
+  bannerTitle: document.querySelector<HTMLElement>('#banner-title')!,
+  bannerSub: document.querySelector<HTMLElement>('#banner-sub')!,
+  hint: document.querySelector<HTMLElement>('#hint')!,
+  toast: document.querySelector<HTMLElement>('#toast')!,
+};
+
+let snap: Snapshot | null = null;
+let room: RoomClient | null = null;
+let hover: { x: number; y: number } | null = null;
+let lanAddrs: string[] = [];
+
+const cell = (VIEW - PAD * 2) / (SIZE - 1);
+const px = (i: number): number => PAD + i * cell;
+
+function setupCanvas(): void {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = VIEW * dpr;
+  canvas.height = VIEW * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function stoneAt(x: number, y: number): Side | null {
+  if (!snap) return null;
+  return snap.board[y * snap.size + x] ?? null;
+}
+
+function drawStone(cx: number, cy: number, player: Side): void {
+  const r = cell * 0.42;
+  const grad = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+  if (player === 0) {
+    grad.addColorStop(0, '#6b6b6b');
+    grad.addColorStop(0.6, '#1b1b1b');
+    grad.addColorStop(1, '#000');
+  } else {
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.75, '#efe9dc');
+    grad.addColorStop(1, '#c9c0ad');
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = player === 0 ? 'rgba(0,0,0,0.6)' : 'rgba(120,105,80,0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function myTurn(): boolean {
+  return !!snap && snap.phase === 'placing' && snap.side === snap.current;
+}
+
+function drawBoard(): void {
+  const g = ctx.createLinearGradient(0, 0, VIEW, VIEW);
+  g.addColorStop(0, '#f2d29b');
+  g.addColorStop(0.45, '#e0b273');
+  g.addColorStop(1, '#c8934f');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW, VIEW);
+
+  ctx.strokeStyle = 'rgba(90, 62, 26, 0.55)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < SIZE; i++) {
+    const p = px(i);
+    ctx.beginPath();
+    ctx.moveTo(PAD, p);
+    ctx.lineTo(VIEW - PAD, p);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(p, PAD);
+    ctx.lineTo(p, VIEW - PAD);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(70, 46, 18, 0.7)';
+  for (const [sx, sy] of [[3, 3], [11, 3], [3, 11], [11, 11], [7, 7]]) {
+    ctx.beginPath();
+    ctx.arc(px(sx), px(sy), 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(70, 46, 18, 0.65)';
+  ctx.font = '11px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < SIZE; i++) {
+    ctx.fillText(LETTERS[i], px(i), PAD - 17);
+    ctx.fillText(String(i + 1), PAD - 19, px(i));
+  }
+
+  if (!snap) return;
+
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const stone = stoneAt(x, y);
+      if (stone !== null) drawStone(px(x), px(y), stone);
+    }
+  }
+
+  if (snap.last && stoneAt(snap.last.x, snap.last.y) !== null) {
+    ctx.beginPath();
+    ctx.arc(px(snap.last.x), px(snap.last.y), cell * 0.42 * 0.55, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(217, 169, 76, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  if (hover && myTurn() && stoneAt(hover.x, hover.y) === null) {
+    ctx.beginPath();
+    ctx.arc(px(hover.x), px(hover.y), cell * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = snap.side === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.35)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(217,169,76,0.9)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function sideName(side: Side): string {
+  return side === 0 ? '黑方' : '白方';
+}
+
+function shareLink(): string {
+  return snap ? `${location.origin}${location.pathname}?room=${snap.code}` : '';
+}
+
+function showToast(msg: string): void {
+  el.toast.textContent = msg;
+  el.toast.classList.toggle('show', msg.length > 0);
+  if (msg) window.setTimeout(() => el.toast.classList.remove('show'), 2600);
+}
+
+function render(): void {
+  drawBoard();
+
+  if (!snap) {
+    el.who.textContent = '未进入房间';
+    el.meta.textContent = '';
+    return;
+  }
+
+  el.roomBadge.hidden = false;
+  el.roomBadge.textContent = `房间 ${snap.code}`;
+  el.roomCode.textContent = snap.code;
+  el.share.value = shareLink();
+  el.waitingLink.textContent = shareLink();
+
+  // 通过 127.0.0.1 打开时，转发给朋友的链接要用内网地址才有意义
+  const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname);
+  const lan = lanAddrs[0];
+  if (lan && loopback) {
+    const port = location.port || '8787';
+    el.lanLine.hidden = false;
+    el.lanLine.dataset.url = `http://${lan}:${port}/?room=${snap.code}`;
+    el.lanLine.textContent = `局域网链接：${el.lanLine.dataset.url}`;
+  } else {
+    el.lanLine.hidden = true;
+  }
+
+  el.nameYou.textContent = `你（${sideName(snap.side)}）`;
+  el.nameOpp.textContent = `对手（${sideName(snap.side === 0 ? 1 : 0)}）`;
+  el.countYou.textContent = `${snap.you.length} 张`;
+  el.countOpp.textContent = `${snap.oppCount} 张`;
+  el.handYou.innerHTML =
+    snap.you.map((c) => `<span class="card ${c.c}">${c.n}</span>`).join('') || '<span class="hint">空</span>';
+  el.handOpp.innerHTML = snap.oppConnected
+    ? `<span class="hint">${snap.oppCount} 张 · 未公开</span>`
+    : '<span class="hint">对手未连接</span>';
+
+  const yours = snap.side === snap.current;
+  el.turnDot.className = `turn-dot ${snap.current === 0 ? 'black' : 'white'}`;
+  el.who.textContent = snap.phase === 'over' ? '对局结束' : yours ? '你的回合' : '对手回合';
+  el.meta.textContent =
+    snap.phase === 'over'
+      ? `第 ${snap.round} 轮结束`
+      : `第 ${snap.round} 轮 · 待落 ${snap.stonesLeft} 子 · 基础 ${snap.base}`;
+
+  el.restart.hidden = !(snap.phase === 'over' && snap.side === 0);
+  el.again.hidden = el.restart.hidden;
+  el.waiting.hidden = snap.oppConnected;
+
+  el.log.innerHTML = snap.log
+    .map((entry) => {
+      const cls = entry.kind === 'win' ? 'win' : entry.kind === 'card' ? 'card' : entry.player === snap!.side ? 'self' : '';
+      return `<div class="row ${cls}">${entry.text}</div>`;
+    })
+    .join('');
+  el.log.scrollTop = el.log.scrollHeight;
+
+  if (snap.phase === 'over' && snap.winner !== null) {
+    el.banner.classList.add('show');
+    el.bannerTitle.textContent = snap.winner === 'draw' ? '平局' : `${sideName(snap.winner)}胜`;
+    el.bannerSub.textContent = snap.winner === 'draw' ? '棋盘已满' : '十字连线成立，且未被术牌阻止';
+  } else {
+    el.banner.classList.remove('show');
+  }
+
+  el.hint.textContent = snap.oppConnected
+    ? myTurn()
+      ? TRANSPORT === 'peer'
+        ? '轮到你：点击交叉点落子（房主需保持页面打开）'
+        : '轮到你：点击交叉点落子'
+      : '等对手落子'
+    : TRANSPORT === 'peer'
+      ? '把链接发给朋友；直连房间需要房主一直开着页面'
+      : '把链接发给朋友，等他进房间';
+}
+
+function boardPos(ev: MouseEvent): { x: number; y: number } | null {
+  const rect = canvas.getBoundingClientRect();
+  const sx = ((ev.clientX - rect.left) / rect.width) * VIEW;
+  const sy = ((ev.clientY - rect.top) / rect.height) * VIEW;
+  const x = Math.round((sx - PAD) / cell);
+  const y = Math.round((sy - PAD) / cell);
+  if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return null;
+  if (Math.hypot(sx - px(x), sy - px(y)) > cell * 0.45) return null;
+  return { x, y };
+}
+
+canvas.addEventListener('mousemove', (ev) => {
+  const pos = boardPos(ev);
+  if ((hover?.x ?? -1) === (pos?.x ?? -1) && (hover?.y ?? -1) === (pos?.y ?? -1)) return;
+  hover = pos;
+  drawBoard();
+});
+
+canvas.addEventListener('mouseleave', () => {
+  hover = null;
+  drawBoard();
+});
+
+canvas.addEventListener('click', (ev) => {
+  const pos = boardPos(ev);
+  if (!pos || !myTurn() || stoneAt(pos.x, pos.y) !== null) return;
+  room?.place(pos.x, pos.y);
+});
+
+// ---------- 连接与大厅 ----------
+
+function connect(): RoomClient {
+  room?.close();
+  snap = null;
+  room = createRoomClient(TRANSPORT, {
+    onState(state) {
+      snap = state;
+      el.lobby.classList.add('hidden');
+      render();
+    },
+    onError(msg) {
+      if (!msg) return;
+      showToast(msg);
+      if (!el.lobby.classList.contains('hidden')) el.lobbyErr.textContent = msg;
+    },
+    onClose(msg) {
+      showToast(msg);
+    },
+  });
+  return room;
+}
+
+function createRoom(): void {
+  connect().create();
+}
+
+function joinRoom(code: string): void {
+  if (code.length < 4) {
+    el.lobbyErr.textContent = '房间码是 4 位';
+    return;
+  }
+  connect().join(code);
+}
+
+document.querySelector('#create')!.addEventListener('click', createRoom);
+document.querySelector('#join')!.addEventListener('click', () => joinRoom(el.codeInput.value.trim().toUpperCase()));
+el.codeInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') joinRoom(el.codeInput.value.trim().toUpperCase());
+});
+document.querySelector('#leave')!.addEventListener('click', () => {
+  room?.close();
+  location.href = location.origin + location.pathname;
+});
+el.restart.addEventListener('click', () => room?.restart());
+el.again.addEventListener('click', () => room?.restart());
+
+function copyText(text: string, okMsg: string): void {
+  const fallback = (): void => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    showToast(ok ? okMsg : '复制失败，请手动选中复制');
+  };
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(
+      () => showToast(okMsg),
+      () => fallback(),
+    );
+  } else {
+    // 局域网用 http 打开时没有安全上下文，走旧接口
+    fallback();
+  }
+}
+
+function copyLink(): void {
+  const link = shareLink();
+  if (link) copyText(link, '链接已复制');
+}
+document.querySelector('#copy')!.addEventListener('click', copyLink);
+document.querySelector('#copy-waiting')!.addEventListener('click', copyLink);
+el.lanLine.addEventListener('click', () => {
+  const url = el.lanLine.dataset.url;
+  if (url) copyText(url, '局域网链接已复制');
+});
+
+fetch('/api/lan')
+  .then((r) => r.json())
+  .then((d: { addrs?: string[] }) => {
+    lanAddrs = Array.isArray(d.addrs) ? d.addrs : [];
+    if (snap) render();
+  })
+  .catch(() => {});
+
+setupCanvas();
+const params = new URLSearchParams(location.search);
+const roomParam = params.get('room');
+if (roomParam) {
+  el.lobby.classList.add('hidden');
+  joinRoom(roomParam.trim().toUpperCase());
+} else {
+  render();
+}
+
+// 调试用：?auto=create 自动建房。纯静态（P2P）模式下能验证信令是否连通。
+if (params.has('auto') && !roomParam) createRoom();
