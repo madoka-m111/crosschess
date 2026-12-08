@@ -92,6 +92,8 @@ export class Game {
   round = 1;
   turnsPlayed = 0;
   phase: Phase = 'turnStart';
+  /** 是否已经发牌开局（双方到齐后才置为 true）。 */
+  started = false;
   winner: Player | 'draw' | null = null;
   lastPlacement: Coord | null = null;
   log: LogEntry[] = [];
@@ -139,6 +141,7 @@ export class Game {
   // ---------- 初始化 ----------
 
   start(): void {
+    this.started = true;
     this.board = new Board();
     this.scorer.reset();
     this.deck = CARDS.flatMap((def) => Array.from({ length: def.copies }, () => makeCard(def.id)));

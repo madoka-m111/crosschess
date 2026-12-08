@@ -99,8 +99,8 @@ function newCode(): string {
 }
 
 function createRoom(): Room {
+  // 先不 start：等第二个人进来再随机先后手、发牌
   const room: Room = { code: newCode(), game: new Game(), seats: [null, null], lastActive: Date.now() };
-  room.game.start();
   rooms.set(room.code, room);
   console.log(`[room ${room.code}] 创建，当前房间数 ${rooms.size}`);
   return room;
@@ -187,6 +187,10 @@ wss.on('connection', (ws: WebSocket) => {
       client.side = free;
       joinAttempts.delete(ws);
       room.lastActive = Date.now();
+      if (room.seats[0] && room.seats[1] && !room.game.started) {
+        room.game.start();
+        console.log(`[room ${code}] 双方到齐，开始对局`);
+      }
       console.log(`[room ${code}] 玩家 ${free} 加入`);
       broadcast(room);
       return;
@@ -276,7 +280,7 @@ wss.on('connection', (ws: WebSocket) => {
         return;
       }
       const g = new Game();
-      g.start();
+      if (room.seats[0] && room.seats[1]) g.start();
       room.game = g;
       broadcast(room);
       return;

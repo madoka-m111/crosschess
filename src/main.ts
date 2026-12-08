@@ -401,6 +401,26 @@ function render(): void {
     el.lanLine.hidden = true;
   }
 
+  // 还没到齐：只显示房间信息，不发牌、不进入回合
+  if (snap.waiting) {
+    el.oppInfo.innerHTML = '<span class="meta">等待对手加入</span>';
+    el.handStrip.innerHTML = '<span class="hint">对手加入后发牌</span>';
+    el.cardTip.hidden = true;
+    el.turnDot.className = 'turn-dot';
+    el.who.textContent = '等待对手';
+    el.meta.textContent = `房间 ${snap.code}`;
+    el.actionbar.hidden = true;
+    el.pendingbar.hidden = true;
+    el.windowbar.hidden = true;
+    el.waiting.hidden = false;
+    el.restart.hidden = true;
+    el.again.hidden = true;
+    el.banner.classList.remove('show');
+    el.log.innerHTML = '<div class="row">等对手进来后随机决定先后手并发牌</div>';
+    el.hint.textContent = '把链接发给朋友，他进来后自动开局';
+    return;
+  }
+
   el.oppInfo.innerHTML = snap.oppConnected
     ? `<span class="player-name">${sideName(snap.side === 0 ? 1 : 0)}</span><span class="meta">${snap.oppCount} 张 · 未公开</span>`
     : '<span class="meta">对手未连接</span>';

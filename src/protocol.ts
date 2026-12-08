@@ -42,6 +42,8 @@ export interface Snapshot {
   size: number;
   board: (Side | null)[];
   phase: Phase;
+  /** 双方还没到齐，等待开局。 */
+  waiting: boolean;
   current: Side;
   round: number;
   stonesLeft: number;
@@ -110,6 +112,7 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
     size: game.board.size,
     board,
     phase: game.phase,
+    waiting: !game.started,
     current: game.current,
     round: game.round,
     stonesLeft: game.stonesLeft,

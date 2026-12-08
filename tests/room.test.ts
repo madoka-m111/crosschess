@@ -1,4 +1,4 @@
-﻿/** 房间服务器联调测试：需要先启动 `pnpm serve`。 */
+/** 房间服务器联调测试：需要先启动 `pnpm serve`。 */
 import assert from 'node:assert/strict';
 
 const URL = process.env.WS_URL ?? 'ws://127.0.0.1:8787/ws';
@@ -57,6 +57,8 @@ async function main(): Promise<void> {
   assert.equal(created.t, 'state', '创建房间应返回状态');
   assert.equal(created.side, 0, '房主执黑');
   assert.match(created.code, /^[A-Z2-9]{4}$/, '房间码应为 4 位');
+  assert.equal(created.waiting, true, '只有房主时还没开局');
+  assert.equal(created.you.length, 0, '没开局不该发牌');
 
   const guest = await client();
   guest.send({ t: 'join', code: created.code });
@@ -64,6 +66,8 @@ async function main(): Promise<void> {
   assert.equal(joined.t, 'state', '加入房间应返回状态');
   assert.equal(joined.side, 1, '客人执白');
   assert.equal(joined.oppConnected, true);
+  assert.equal(joined.waiting, false, '两人到齐后开局');
+  assert.ok(joined.you.length >= 3, '开局后发牌');
 
   // 房主收到对手已连接
   const hostSeesPeer = await host.wait();

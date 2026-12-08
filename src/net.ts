@@ -161,8 +161,8 @@ export class PeerRoom implements RoomClient {
     this.peer = this.newPeer(peerId(this.code));
 
     this.peer.on('open', () => {
+      // 先建一个未开局的 Game，等对手连上再发牌
       this.game = new Game();
-      this.game.start();
       this.push();
     });
 
@@ -172,7 +172,10 @@ export class PeerRoom implements RoomClient {
         return;
       }
       this.conn = conn;
-      conn.on('open', () => this.push());
+      conn.on('open', () => {
+        if (this.game && !this.game.started) this.game.start();
+        this.push();
+      });
       conn.on('close', () => {
         this.conn = null;
         this.push();
@@ -281,7 +284,7 @@ export class PeerRoom implements RoomClient {
   restart(): void {
     if (!this.isHost || !this.game) return;
     this.game = new Game();
-    this.game.start();
+    if (this.conn?.open) this.game.start();
     this.push();
   }
 
