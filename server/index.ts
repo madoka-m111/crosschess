@@ -218,6 +218,19 @@ wss.on('connection', (ws: WebSocket) => {
       return;
     }
 
+    if (msg.t === 'choose') {
+      const g = room.game;
+      if (client.side !== g.current) {
+        send(ws, { t: 'error', msg: '还没轮到你' });
+        return;
+      }
+      const sel = Array.isArray(msg.sel) ? (msg.sel as unknown[]).map(Number) : [];
+      const res = g.choose(sel);
+      if (!res.ok) send(ws, { t: 'error', msg: res.msg ?? '选择无效' });
+      broadcast(room);
+      return;
+    }
+
     if (msg.t === 'place') {
       const g = room.game;
       if (client.side !== g.current) {

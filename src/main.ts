@@ -28,6 +28,12 @@ app.innerHTML = `
         <button id="btn-draw">摸一张</button>
         <button id="btn-end">进入落子</button>
       </div>
+      <div class="pendingbar" id="pendingbar" hidden>
+        <span id="pending-prompt"></span>
+        <div class="pending-list" id="pending-list"></div>
+        <span id="pending-count"></span>
+        <button id="pending-confirm">确认</button>
+      </div>
       <div class="board-wrap">
         <canvas id="board" width="660" height="660"></canvas>
         <div class="banner" id="banner">
@@ -124,6 +130,11 @@ const el = {
   budget: document.querySelector<HTMLElement>('#budget')!,
   btnDraw: document.querySelector<HTMLButtonElement>('#btn-draw')!,
   btnEnd: document.querySelector<HTMLButtonElement>('#btn-end')!,
+  pendingbar: document.querySelector<HTMLElement>('#pendingbar')!,
+  pendingPrompt: document.querySelector<HTMLElement>('#pending-prompt')!,
+  pendingList: document.querySelector<HTMLElement>('#pending-list')!,
+  pendingCount: document.querySelector<HTMLElement>('#pending-count')!,
+  pendingConfirm: document.querySelector<HTMLButtonElement>('#pending-confirm')!,
   toast: document.querySelector<HTMLElement>('#toast')!,
 };
 
@@ -131,6 +142,10 @@ let snap: Snapshot | null = null;
 let room: RoomClient | null = null;
 let hover: { x: number; y: number } | null = null;
 let lanAddrs: string[] = [];
+let pendingKey = '';
+let selection: number[] = [];
+
+const stoneKey = (x: number, y: number): number => y * 16 + x;
 
 const cell = (VIEW - PAD * 2) / (SIZE - 1);
 const px = (i: number): number => PAD + i * cell;
@@ -227,6 +242,20 @@ function drawBoard(): void {
     ctx.stroke();
   }
 
+  // 选目标时：可选的棋子描虚线圈，已选的描实心金圈
+  if (snap.pending && snap.pending.you) {
+    for (const s of snap.pending.stones) {
+      const k = stoneKey(s.x, s.y);
+      ctx.beginPath();
+      ctx.arc(px(s.x), px(s.y), cell * 0.5, 0, Math.PI * 2);
+      ctx.strokeStyle = selection.includes(k) ? 'rgba(217,169,76,0.95)' : 'rgba(217,169,76,0.3)';
+      ctx.lineWidth = selection.includes(k) ? 3 : 1.5;
+      ctx.setLineDash(selection.includes(k) ? [] : [4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
   if (hover && myTurn() && stoneAt(hover.x, hover.y) === null) {
     ctx.beginPath();
     ctx.arc(px(hover.x), px(hover.y), cell * 0.42, 0, Math.PI * 2);
@@ -252,7 +281,17 @@ function showToast(msg: string): void {
   if (msg) window.setTimeout(() => el.toast.classList.remove('show'), 2600);
 }
 
+function syncPending(): void {
+  const pd = snap?.pending;
+  const k = pd ? `${pd.prompt}|${pd.min}|${pd.max}|${pd.stones.length}|${pd.cards.length}` : '';
+  if (k !== pendingKey) {
+    pendingKey = k;
+    selection = [];
+  }
+}
+
 function render(): void {
+  syncPending();
   drawBoard();
 
   if (!snap) {
@@ -311,6 +350,27 @@ function render(): void {
   el.budget.textContent = `本回合可出 ${snap.playBudget} 张`;
   el.btnDraw.hidden = !snap.canDraw;
   el.btnEnd.hidden = !snap.canEnd;
+
+  const pd = snap.pending;
+  if (pd && pd.you) {
+    el.pendingbar.hidden = false;
+    el.pendingPrompt.textContent = pd.prompt;
+    el.pendingCount.textContent = `已选 ${selection.length}/${pd.max}`;
+    if (pd.kind === 'enemyCards' || pd.kind === 'ownCards') {
+      el.pendingList.innerHTML =
+        pd.cards
+          .map(
+            (c) =>
+              `<button class="card ${c.c} ${selection.includes(c.uid) ? 'sel' : ''}" data-sel="${c.uid}">${c.n}</button>`,
+          )
+          .join('') || '<span class="hint">没有可选的手牌</span>';
+    } else {
+      el.pendingList.innerHTML = '<span class="hint">点击棋盘上虚线圈出的棋子</span>';
+    }
+    el.pendingConfirm.disabled = selection.length < pd.min || selection.length > pd.max;
+  } else {
+    el.pendingbar.hidden = true;
+  }
 
   el.restart.hidden = !(snap.phase === 'over' && snap.side === 0);
   el.again.hidden = el.restart.hidden;
@@ -372,7 +432,20 @@ canvas.addEventListener('mouseleave', () => {
 
 canvas.addEventListener('click', (ev) => {
   const pos = boardPos(ev);
-  if (!pos || !myTurn() || stoneAt(pos.x, pos.y) !== null) return;
+  if (!pos) return;
+
+  const pd = snap?.pending;
+  if (pd && pd.you && (pd.kind === 'enemyStones' || pd.kind === 'ownStones')) {
+    if (!pd.stones.some((s) => s.x === pos.x && s.y === pos.y)) return;
+    const k = stoneKey(pos.x, pos.y);
+    const i = selection.indexOf(k);
+    if (i >= 0) selection.splice(i, 1);
+    else if (selection.length < pd.max) selection.push(k);
+    render();
+    return;
+  }
+
+  if (!myTurn() || stoneAt(pos.x, pos.y) !== null) return;
   room?.place(pos.x, pos.y);
 });
 
@@ -430,6 +503,24 @@ el.handYou.addEventListener('click', (ev) => {
 });
 el.btnDraw.addEventListener('click', () => room?.draw());
 el.btnEnd.addEventListener('click', () => room?.endPlay());
+
+el.pendingList.addEventListener('click', (ev) => {
+  const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-sel]');
+  const pd = snap?.pending;
+  if (!btn || !pd) return;
+  const uid = Number(btn.dataset.sel);
+  const i = selection.indexOf(uid);
+  if (i >= 0) selection.splice(i, 1);
+  else if (selection.length < pd.max) selection.push(uid);
+  render();
+});
+
+el.pendingConfirm.addEventListener('click', () => {
+  const pd = snap?.pending;
+  if (!pd) return;
+  if (selection.length < pd.min || selection.length > pd.max) return;
+  room?.choose([...selection]);
+});
 
 function copyText(text: string, okMsg: string): void {
   const fallback = (): void => {

@@ -292,3 +292,20 @@ button.card {
 }
 button.card:hover:not(:disabled) { filter: brightness(1.25); transform: translateY(-1px); }
 button.card:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.pendingbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  background: #2a2219;
+  border: 1px solid rgba(217, 169, 76, 0.5);
+  border-radius: 10px;
+}
+.pendingbar[hidden] { display: none; }
+.pendingbar #pending-prompt { font-size: 13px; color: var(--gold); }
+.pendingbar #pending-count { color: var(--muted); font-size: 12px; margin-left: auto; }
+.pending-list { display: flex; flex-wrap: wrap; gap: 6px; }
+button.card.sel { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }

@@ -174,14 +174,163 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.hands[1][0].defId, 'seer');
 }
 
-// 未实现的牌不能出
+// 女巫：选对方棋子消除
 {
   const g = freshGame();
+  g.board.place(3, 3, 1);
+  g.board.place(4, 4, 1);
   give(g, 'witch');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
-  const res = g.playCard(uid);
-  assert.equal(res.ok, false);
-  assert.match(res.msg ?? '', /还没实现/);
+  assert.equal(g.playCard(uid).ok, true);
+  assert.ok(g.pending, '女巫需要选目标');
+  assert.equal(g.choose([3 * 16 + 3, 4 * 16 + 4]).ok, true);
+  assert.equal(g.board.get(3, 3), null);
+  assert.equal(g.board.get(4, 4), null);
+  assert.equal(g.pending, null);
+}
+
+// 白狼王：先选自己的子，再选对方的子
+{
+  const g = freshGame();
+  g.board.place(1, 1, 0);
+  g.board.place(2, 2, 0);
+  g.board.place(5, 5, 1);
+  give(g, 'whiteWolfKing');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.choose([1 * 16 + 1]).ok, true);
+  assert.equal(g.pending?.kind, 'enemyStones');
+  assert.equal(g.choose([5 * 16 + 5]).ok, true);
+  assert.equal(g.board.get(1, 1), null);
+  assert.equal(g.board.get(5, 5), null);
+  assert.equal(g.board.get(2, 2), 0, '另一颗自己的子还在');
+}
+
+// 狼美人：指定对方一张义/贪牌，下回合只能出它
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('werewolf'), makeCard('rook')];
+  give(g, 'wolfBeauty');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  const target = g.hands[1][0].uid;
+  assert.equal(g.choose([target]).ok, true);
+  assert.equal(g.forcedCard[1], target);
+  g.endPlay();
+  g.place(0, 0);
+  assert.equal(g.canPlay(g.hands[1][1]?.uid ?? -1), false, '只能出被指定的那张');
+}
+
+// 奇迹商人：拿一张、还一张
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('werewolf'), makeCard('witch')];
+  give(g, 'miracleMerchant');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  const target = g.hands[1][0].uid;
+  assert.equal(g.choose([target]).ok, true);
+  assert.equal(g.pending?.kind, 'ownCards');
+  const giveBack = g.hands[0][0].uid;
+  const before = g.hands[0].length;
+  assert.equal(g.choose([giveBack]).ok, true);
+  assert.equal(g.hands[0].length >= before - 1, true);
+}
+
+// 盗贼：拿对方两张
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('werewolf'), makeCard('witch'), makeCard('seer')];
+  give(g, 'thief');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  const two = [g.hands[1][0].uid, g.hands[1][1].uid];
+  assert.equal(g.choose(two).ok, true);
+  assert.equal(g.hands[1].length, 1, '对方少了两张');
+}
+
+// 野孩子：对方是贪牌就额外落 4 子
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('werewolf')];
+  give(g, 'wildChild');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.choose([g.hands[1][0].uid]).ok, true);
+  g.endPlay();
+  assert.equal(g.stonesLeft, 5);
+}
+
+// 预言家：对方没有贪牌和咒狐时免费
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('seer'), makeCard('witch')];
+  give(g, 'seer');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  const before = g.playBudget;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.playBudget, before, '免费，不扣次数');
+}
+
+// 暗恋者：把对方上回合的子变成自己的
+{
+  const g = freshGame();
+  g.board.place(6, 6, 1);
+  g.lastTurnStones[1] = [{ x: 6, y: 6 }];
+  give(g, 'secretAdmirer');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.board.get(6, 6), 0);
+}
+
+// 骑士：对方出贪牌被无效
+{
+  const g = freshGame();
+  give(g, 'knight');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.knightDebuff[1], 1);
+  g.endPlay();
+  g.place(0, 0);
+  g.hands[1].push(makeCard('werewolf'));
+  const tan = g.hands[1][g.hands[1].length - 1].uid;
+  assert.equal(g.playCard(tan).ok, true);
+  assert.equal(g.extraPlacement, 0, '被骑士无效，没有额外落子');
+}
+
+// 乌鸦：对方出牌前要先弃一张
+{
+  const g = freshGame();
+  give(g, 'crow');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.crowTax[1], 2);
+  g.endPlay();
+  g.place(0, 0);
+  const handBefore = g.hands[1].length;
+  give(g, 'werewolf');
+  const tan = g.hands[1][g.hands[1].length - 1].uid;
+  g.playCard(tan);
+  assert.equal(g.hands[1].length, handBefore - 1, '先弃一张再出牌');
+}
+
+// 守墓人 / 石像鬼：随机使用不崩溃
+{
+  const g = freshGame();
+  g.discard.push(makeCard('werewolf'), makeCard('seer'));
+  give(g, 'gravedigger');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+}
+
+// 选目标时参数非法会被拒绝
+{
+  const g = freshGame();
+  g.board.place(3, 3, 1);
+  give(g, 'witch');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  g.playCard(uid);
+  assert.equal(g.choose([1, 2, 3]).ok, false, '最多选 2 颗');
 }
 
 // 手牌上限

@@ -1,11 +1,21 @@
 /** 服务端与浏览器房主共用的对局快照格式。 */
 
-import type { Game, Phase } from './game.ts';
+import type { Game, PendingKind, Phase } from './game.ts';
 import type { Player } from './board.ts';
 import { CARD_BY_ID, cardName } from './cards.ts';
 
 export type Side = Player;
 export type Category = 'shu' | 'yi' | 'tan';
+
+export interface PendingView {
+  kind: PendingKind;
+  prompt: string;
+  min: number;
+  max: number;
+  you: boolean;
+  stones: { x: number; y: number }[];
+  cards: { uid: number; n: string; c: Category }[];
+}
 
 export interface HandCard {
   uid: number;
@@ -36,6 +46,7 @@ export interface Snapshot {
   you: HandCard[];
   oppCount: number;
   oppConnected: boolean;
+  pending: PendingView | null;
 }
 
 export function buildSnapshot(game: Game, side: Side, code: string, oppConnected: boolean): Snapshot {
@@ -44,6 +55,25 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
     for (let x = 0; x < game.board.size; x++) board.push(game.board.get(x, y));
   }
   const mine = side === game.current;
+  const pd = game.pending;
+  const pending: PendingView | null = pd
+    ? {
+        kind: pd.kind,
+        prompt: pd.prompt,
+        min: pd.min,
+        max: pd.max,
+        you: pd.player === side,
+        stones: pd.player === side ? game.optionCoords(pd.kind, pd.player) : [],
+        cards:
+          pd.player === side
+            ? game.optionCards(pd.kind, pd.player).map((c) => ({
+                uid: c.uid,
+                n: cardName(c),
+                c: CARD_BY_ID[c.defId]?.category ?? 'shu',
+              }))
+            : [],
+      }
+    : null;
   return {
     t: 'state',
     code,
@@ -70,5 +100,6 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
     })),
     oppCount: game.hands[side === 0 ? 1 : 0].length,
     oppConnected,
+    pending,
   };
 }
