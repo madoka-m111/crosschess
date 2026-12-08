@@ -47,15 +47,6 @@ app.innerHTML = `
         <h3>对手</h3>
         <div class="opp-info" id="opp-info">未连接</div>
       </div>
-      <div class="panel">
-        <h3>房间</h3>
-        <div class="room-code" id="room-code">----</div>
-        <div class="link-row">
-          <input id="share" readonly value="" />
-          <button id="copy">复制</button>
-        </div>
-        <div class="lan-line" id="lan-line" hidden title="点击复制"></div>
-      </div>
       <div class="hand-area" id="hand-area">
         <div class="card-tip" id="card-tip" hidden>
           <div class="tip-head">
@@ -146,9 +137,6 @@ const el = {
   again: document.querySelector<HTMLButtonElement>('#again')!,
   waiting: document.querySelector<HTMLElement>('#waiting')!,
   waitingLink: document.querySelector<HTMLElement>('#waiting-link')!,
-  share: document.querySelector<HTMLInputElement>('#share')!,
-  lanLine: document.querySelector<HTMLElement>('#lan-line')!,
-  roomCode: document.querySelector<HTMLElement>('#room-code')!,
   handStrip: document.querySelector<HTMLElement>('#hand-strip')!,
   cardTip: document.querySelector<HTMLElement>('#card-tip')!,
   tipName: document.querySelector<HTMLElement>('#tip-name')!,
@@ -183,7 +171,6 @@ const el = {
 let snap: Snapshot | null = null;
 let room: RoomClient | null = null;
 let hover: { x: number; y: number } | null = null;
-let lanAddrs: string[] = [];
 let pendingKey = '';
 let selection: number[] = [];
 let previewUid: number | null = null;
@@ -412,21 +399,7 @@ function render(): void {
 
   el.roomBadge.hidden = false;
   el.roomBadge.textContent = `房间 ${snap.code}`;
-  el.roomCode.textContent = snap.code;
-  el.share.value = shareLink();
   el.waitingLink.textContent = shareLink();
-
-  // 通过 127.0.0.1 打开时，转发给朋友的链接要用内网地址才有意义
-  const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname);
-  const lan = lanAddrs[0];
-  if (lan && loopback) {
-    const port = location.port || '8787';
-    el.lanLine.hidden = false;
-    el.lanLine.dataset.url = `http://${lan}:${port}/?room=${snap.code}`;
-    el.lanLine.textContent = `局域网链接：${el.lanLine.dataset.url}`;
-  } else {
-    el.lanLine.hidden = true;
-  }
 
   // 还没到齐：只显示房间信息，不发牌、不进入回合
   if (snap.waiting) {
@@ -435,7 +408,7 @@ function render(): void {
     el.cardTip.hidden = true;
     el.turnDot.className = 'turn-dot';
     el.who.textContent = '等待对手';
-    el.meta.textContent = `房间 ${snap.code}`;
+    el.meta.textContent = '对手进来后自动开局';
     el.actionbar.hidden = true;
     el.pendingbar.hidden = true;
     el.windowbar.hidden = true;
@@ -782,20 +755,7 @@ function copyLink(): void {
   const link = shareLink();
   if (link) copyText(link, '链接已复制');
 }
-document.querySelector('#copy')!.addEventListener('click', copyLink);
 document.querySelector('#copy-waiting')!.addEventListener('click', copyLink);
-el.lanLine.addEventListener('click', () => {
-  const url = el.lanLine.dataset.url;
-  if (url) copyText(url, '局域网链接已复制');
-});
-
-fetch('/api/lan')
-  .then((r) => r.json())
-  .then((d: { addrs?: string[] }) => {
-    lanAddrs = Array.isArray(d.addrs) ? d.addrs : [];
-    if (snap) render();
-  })
-  .catch(() => {});
 
 setupCanvas();
 
