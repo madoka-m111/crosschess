@@ -261,8 +261,15 @@ export class Game {
     return this.phase === 'play' && !this.playedAny && !this.turnOnlyTan && !this.pending;
   }
 
+  /** 回合开始必须出牌或摸牌，只有以下几种情况才允许直接落子。 */
   canEndPlay(): boolean {
-    return this.phase === 'play' && !this.pending;
+    if (this.phase !== 'play' || this.pending) return false;
+    if (this.playedAny) return true;
+    // 血月使徒：规则写明不出牌就直接进入落子
+    if (this.turnOnlyTan) return true;
+    const playable = this.hands[this.current].some((c) => this.canPlay(c.uid));
+    if (!playable && !this.canDraw()) return true; // 手里没牌可出、也摸不了，兜底放行
+    return false;
   }
 
   canPlay(uid: number): boolean {
@@ -289,6 +296,7 @@ export class Game {
   endPlay(): PlayResult {
     if (this.phase !== 'play') return { ok: false, msg: '现在不在出牌阶段' };
     if (this.pending) return { ok: false, msg: '请先完成选择' };
+    if (!this.canEndPlay()) return { ok: false, msg: '本回合必须先出一张牌或摸一张牌' };
     this.enterPlacing();
     return { ok: true };
   }

@@ -1,4 +1,4 @@
-/** 造一个进行中的房间用于截图：两个客户端对下 40 手，然后客人退出、房主留守。 */
+﻿/** 造一个进行中的房间用于截图：两个客户端对下 40 手，然后客人退出、房主留守。 */
 const URL = process.env.WS_URL ?? 'ws://127.0.0.1:8787/ws';
 
 function client() {
@@ -54,8 +54,9 @@ async function main() {
       continue;
     }
     const mover = state.current === 0 ? host : guest;
+    const moverView = state.current === 0 ? state : gView;
     if (state.phase === 'play') {
-      mover.send({ t: 'act', a: 'end' });
+      mover.send({ t: 'act', a: moverView.canDraw ? 'draw' : 'end' });
       state = await host.next();
       gView = await guest.next();
       if (state.phase === 'over') break;
@@ -77,7 +78,7 @@ async function main() {
   // 让最终停在被截图一方的出牌阶段（客人执白，所以把黑方这一回合走完）
   while (state.current === 0 && state.phase !== 'over') {
     if (state.phase === 'play') {
-      host.send({ t: 'act', a: 'end' });
+      host.send({ t: 'act', a: 'draw' });
       state = await host.next();
       gView = await guest.next();
       continue;
@@ -105,3 +106,4 @@ main().catch((e) => {
   console.error(e);
   process.exit(1);
 });
+

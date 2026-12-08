@@ -15,11 +15,13 @@ export interface PendingView {
   you: boolean;
   hidden: boolean;
   stones: { x: number; y: number }[];
-  cards: { uid: number; n: string; c: Category }[];
+  cards: { uid: number; id: string; n: string; c: Category }[];
 }
 
 export interface HandCard {
   uid: number;
+  /** 卡牌定义 id，用来找卡面图片。 */
+  id: string;
   n: string;
   c: Category;
   /** 现在能不能打出这张牌。 */
@@ -78,6 +80,7 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
           pd.player === side
             ? game.optionCards(pd.kind, pd.player).map((c) => ({
                 uid: c.uid,
+                id: pd.hidden ? '' : c.defId,
                 n: pd.hidden ? '?' : cardName(c),
                 c: pd.hidden ? ('shu' as Category) : (CARD_BY_ID[c.defId]?.category ?? 'shu'),
               }))
@@ -120,6 +123,7 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
     log: game.log.slice(-60).map((e) => ({ text: e.text, player: e.player, kind: e.kind })),
     you: game.hands[side].map((c) => ({
       uid: c.uid,
+      id: c.defId,
       n: cardName(c),
       c: CARD_BY_ID[c.defId]?.category ?? 'shu',
       ok: mine && game.canPlay(c.uid),

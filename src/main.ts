@@ -1,6 +1,7 @@
 import './style.css';
 import { SIZE } from './board.ts';
-import type { Side, Snapshot } from './protocol.ts';
+import { CARD_BY_ID, CATEGORY_NAMES } from './cards.ts';
+import type { HandCard, Side, Snapshot } from './protocol.ts';
 import { createRoomClient, type RoomClient } from './net.ts';
 
 const TRANSPORT = (import.meta.env.VITE_TRANSPORT as string | undefined) ?? 'ws';
@@ -57,14 +58,22 @@ app.innerHTML = `
         </div>
       </div>
       <p class="hint" id="hint">点击交叉点落子</p>
+      <div class="hand-area" id="hand-area">
+        <div class="card-tip" id="card-tip" hidden>
+          <div class="tip-head">
+            <span class="tip-name" id="tip-name"></span>
+            <span class="tip-cat" id="tip-cat"></span>
+          </div>
+          <p class="tip-text" id="tip-text"></p>
+          <p class="tip-hint">再点一次这张牌打出</p>
+        </div>
+        <div class="hand-strip" id="hand-strip"></div>
+      </div>
     </main>
     <aside class="side">
       <div class="panel">
-        <h3>手牌</h3>
-        <div class="player-row"><span class="player-name" id="name-you">你</span><span class="meta" id="count-you"></span></div>
-        <div class="hand" id="hand-you"></div>
-        <div class="player-row" style="margin-top:10px"><span class="player-name" id="name-opp">对手</span><span class="meta" id="count-opp"></span></div>
-        <div class="hand" id="hand-opp"></div>
+        <h3>对手</h3>
+        <div class="opp-info" id="opp-info">未连接</div>
       </div>
       <div class="panel">
         <h3>房间</h3>
@@ -120,11 +129,12 @@ const el = {
   share: document.querySelector<HTMLInputElement>('#share')!,
   lanLine: document.querySelector<HTMLElement>('#lan-line')!,
   roomCode: document.querySelector<HTMLElement>('#room-code')!,
-  handYou: document.querySelector<HTMLElement>('#hand-you')!,
-  handOpp: document.querySelector<HTMLElement>('#hand-opp')!,
-  nameYou: document.querySelector<HTMLElement>('#name-you')!,
-  nameOpp: document.querySelector<HTMLElement>('#name-opp')!,
-  countYou: document.querySelector<HTMLElement>('#count-you')!,
+  handStrip: document.querySelector<HTMLElement>('#hand-strip')!,
+  cardTip: document.querySelector<HTMLElement>('#card-tip')!,
+  tipName: document.querySelector<HTMLElement>('#tip-name')!,
+  tipCat: document.querySelector<HTMLElement>('#tip-cat')!,
+  tipText: document.querySelector<HTMLElement>('#tip-text')!,
+  oppInfo: document.querySelector<HTMLElement>('#opp-info')!,
   countOpp: document.querySelector<HTMLElement>('#count-opp')!,
   log: document.querySelector<HTMLElement>('#log')!,
   banner: document.querySelector<HTMLElement>('#banner')!,
@@ -153,8 +163,18 @@ let hover: { x: number; y: number } | null = null;
 let lanAddrs: string[] = [];
 let pendingKey = '';
 let selection: number[] = [];
+let previewUid: number | null = null;
 
 const stoneKey = (x: number, y: number): number => y * 16 + x;
+
+function cardImage(id: string): string {
+  return `${import.meta.env.BASE_URL}cards/${id}.webp`;
+}
+
+function cardTile(c: HandCard): string {
+  const cls = ['hand-card', c.ok ? '' : 'dim', previewUid === c.uid ? 'preview' : ''].join(' ');
+  return `<button class="${cls}" data-uid="${c.uid}" title="${c.n}"><img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
+}
 
 const cell = (VIEW - PAD * 2) / (SIZE - 1);
 const px = (i: number): number => PAD + i * cell;
@@ -343,20 +363,25 @@ function render(): void {
     el.lanLine.hidden = true;
   }
 
-  el.nameYou.textContent = `你（${sideName(snap.side)}）`;
-  el.nameOpp.textContent = `对手（${sideName(snap.side === 0 ? 1 : 0)}）`;
-  el.countYou.textContent = `${snap.you.length} 张`;
-  el.countOpp.textContent = `${snap.oppCount} 张`;
-  el.handYou.innerHTML =
-    snap.you
-      .map(
-        (c) =>
-          `<button class="card ${c.c}" data-uid="${c.uid}" ${c.ok ? '' : 'disabled'} title="${c.ok ? '点击打出' : '现在不能出'}">${c.n}</button>`,
-      )
-      .join('') || '<span class="hint">空</span>';
-  el.handOpp.innerHTML = snap.oppConnected
-    ? `<span class="hint">${snap.oppCount} 张 · 未公开</span>`
-    : '<span class="hint">对手未连接</span>';
+  el.oppInfo.innerHTML = snap.oppConnected
+    ? `<span class="player-name">${sideName(snap.side === 0 ? 1 : 0)}</span><span class="meta">${snap.oppCount} 张 · 未公开</span>`
+    : '<span class="meta">对手未连接</span>';
+
+  el.handStrip.innerHTML = snap.you.length
+    ? snap.you.map((c) => cardTile(c)).join('')
+    : '<span class="hint">手牌是空的</span>';
+
+  const preview = snap.you.find((c) => c.uid === previewUid) ?? null;
+  if (preview) {
+    const def = CARD_BY_ID[preview.id];
+    el.cardTip.hidden = false;
+    el.tipName.textContent = preview.n;
+    el.tipCat.textContent = def ? CATEGORY_NAMES[def.category] + '牌' : '';
+    el.tipCat.className = `tip-cat ${preview.c}`;
+    el.tipText.textContent = def?.text ?? '';
+  } else {
+    el.cardTip.hidden = true;
+  }
 
   const yours = snap.side === snap.current;
   el.turnDot.className = `turn-dot ${snap.current === 0 ? 'black' : 'white'}`;
@@ -550,10 +575,25 @@ document.querySelector('#leave')!.addEventListener('click', () => {
 el.restart.addEventListener('click', () => room?.restart());
 el.again.addEventListener('click', () => room?.restart());
 
-el.handYou.addEventListener('click', (ev) => {
+// 手牌：第一次点看效果，第二次点才打出
+el.handStrip.addEventListener('click', (ev) => {
   const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-uid]');
-  if (!btn || btn.disabled) return;
-  room?.playCard(Number(btn.dataset.uid));
+  if (!btn || !snap) return;
+  const uid = Number(btn.dataset.uid);
+  if (previewUid !== uid) {
+    previewUid = uid;
+    render();
+    return;
+  }
+  const card = snap.you.find((c) => c.uid === uid);
+  previewUid = null;
+  if (!card || !card.ok) {
+    showToast('现在还不能出这张牌');
+    render();
+    return;
+  }
+  room?.playCard(uid);
+  render();
 });
 el.btnDraw.addEventListener('click', () => room?.draw());
 el.btnEnd.addEventListener('click', () => room?.endPlay());

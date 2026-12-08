@@ -32,6 +32,12 @@ function freshGame(): Game {
   return g;
 }
 
+/** 走到落子阶段：能摸就先摸，摸不了再结束出牌。 */
+function toPlacing(g: Game): void {
+  const r = g.drawAction();
+  if (!r.ok) g.endPlay();
+}
+
 function give(g: Game, id: string, times = 1): void {
   for (let i = 0; i < times; i++) g.hands[g.current].push(makeCard(id));
 }
@@ -45,7 +51,8 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.deck.length, 63);
   assert.equal(g.playBudget, 1);
   assert.equal(g.canDraw(), true);
-  assert.equal(g.canEndPlay(), true);
+  assert.equal(g.canEndPlay(), false, '开局必须先出牌或摸牌');
+  assert.equal(g.endPlay().ok, false, '直接落子会被拒绝');
 }
 
 // 摸一张后进入落子阶段，落 1 子后换手
@@ -68,7 +75,7 @@ function give(g: Game, id: string, times = 1): void {
   const uids = g.hands[0].slice(-2).map((c) => c.uid);
   assert.equal(g.playCard(uids[0]).ok, true);
   assert.equal(g.playCard(uids[1]).ok, false, '每回合默认只能出 1 张');
-  g.endPlay();
+  toPlacing(g);
   assert.equal(g.stonesLeft, 1 + 1 + 0, '狼人 +1');
 }
 
@@ -77,7 +84,7 @@ function give(g: Game, id: string, times = 1): void {
   give(g, 'wolfKing');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
-  g.endPlay();
+  toPlacing(g);
   assert.equal(g.stonesLeft, 5, '基础 1 + 狼王 4');
 }
 
@@ -103,10 +110,10 @@ function give(g: Game, id: string, times = 1): void {
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
   assert.equal(g.cupidTurns[0], 2);
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   assert.equal(g.current, 1);
-  g.endPlay();
+  toPlacing(g);
   g.place(1, 0);
   assert.equal(g.current, 0);
   assert.equal(g.playBudget, 2, '丘比特生效：本回合可出 2 张');
@@ -118,7 +125,7 @@ function give(g: Game, id: string, times = 1): void {
   give(g, 'nightmare');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   assert.equal(g.current, 1);
   assert.equal(g.turnNoCard, true);
@@ -134,7 +141,7 @@ function give(g: Game, id: string, times = 1): void {
   give(g, 'bloodMoon');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   assert.equal(g.current, 1);
   assert.equal(g.turnOnlyTan, true);
@@ -153,7 +160,7 @@ function give(g: Game, id: string, times = 1): void {
   give(g, 'prince');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
-  g.endPlay();
+  toPlacing(g);
   const roundBefore = g.round;
   g.place(0, 0);
   assert.equal(g.current, 0, '还是自己的回合');
@@ -226,7 +233,7 @@ function give(g: Game, id: string, times = 1): void {
   const target = g.hands[1][0].uid;
   assert.equal(g.choose([target]).ok, true);
   assert.equal(g.forcedCard[1], target);
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   assert.equal(g.canPlay(g.hands[1][1]?.uid ?? -1), false, '只能出被指定的那张');
 }
@@ -267,7 +274,7 @@ function give(g: Game, id: string, times = 1): void {
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
   assert.equal(g.choose([g.hands[1][0].uid]).ok, true);
-  g.endPlay();
+  toPlacing(g);
   assert.equal(g.stonesLeft, 5);
 }
 
@@ -300,7 +307,7 @@ function give(g: Game, id: string, times = 1): void {
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
   assert.equal(g.knightDebuff[1], 1);
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   g.hands[1].push(makeCard('werewolf'));
   const tan = g.hands[1][g.hands[1].length - 1].uid;
@@ -315,7 +322,7 @@ function give(g: Game, id: string, times = 1): void {
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
   assert.equal(g.crowTax[1], 2);
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   const handBefore = g.hands[1].length;
   give(g, 'werewolf');
@@ -365,7 +372,7 @@ function give(g: Game, id: string, times = 1): void {
 {
   const g = freshGame();
   g.hands[0] = Array.from({ length: 10 }, () => makeCard('werewolf'));
-  g.endPlay();
+  toPlacing(g);
   g.place(0, 0);
   assert.equal(g.hands[0].length <= HAND_LIMIT, true);
 }
@@ -386,7 +393,7 @@ function give(g: Game, id: string, times = 1): void {
       continue;
     }
     if (g.phase === 'play') {
-      g.endPlay();
+      toPlacing(g);
       continue;
     }
     if (g.phase !== 'placing') break;
@@ -394,8 +401,8 @@ function give(g: Game, id: string, times = 1): void {
     if (!empties.length) break;
     const pick = empties[Math.floor(Math.random() * empties.length)];
     assert.equal(g.place(pick.x, pick.y), true);
-    assert.ok(g.hands[0].length <= 7);
-    assert.ok(g.hands[1].length <= 7);
+    assert.ok(g.hands[0].length <= 12, '回合中手牌可能临时超上限');
+    assert.ok(g.hands[1].length <= 12);
   }
   assert.equal(g.phase, 'over');
   assert.ok(g.winner === 0 || g.winner === 1 || g.winner === 'draw');
@@ -405,7 +412,7 @@ function give(g: Game, id: string, times = 1): void {
 {
   const g = freshGame();
   assert.equal(g.board.size, SIZE);
-  g.endPlay();
+  toPlacing(g);
   assert.equal(g.stonesLeft, 1);
 }
 
@@ -462,7 +469,7 @@ function give(g: Game, id: string, times = 1): void {
   const g = freshGame();
   for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
   g.hands[1] = [makeCard('hunter')];
-  g.endPlay();
+  toPlacing(g);
   assert.equal(g.place(9, 0), true);
   assert.equal(g.window?.kind, 'judge', '十字连线应开启判定窗口');
   g.respond(g.hands[1][0].uid);
@@ -478,7 +485,7 @@ function give(g: Game, id: string, times = 1): void {
   const g = freshGame();
   for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
   g.hands[1] = [makeCard('bomber')];
-  g.endPlay();
+  toPlacing(g);
   g.place(9, 0);
   assert.equal(g.window?.kind, 'judge');
   g.respond(g.hands[1][0].uid);
@@ -493,7 +500,7 @@ function give(g: Game, id: string, times = 1): void {
   const g = freshGame();
   for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
   g.hands[1] = [makeCard('foxSpirit')];
-  g.endPlay();
+  toPlacing(g);
   g.place(9, 0);
   assert.equal(g.winner, 1, '败方持咒狐，改判败方胜');
   assert.equal(g.phase, 'over');
@@ -540,3 +547,4 @@ function give(g: Game, id: string, times = 1): void {
 }
 
 console.log('game.test.ts 全部通过');
+

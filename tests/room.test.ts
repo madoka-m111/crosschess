@@ -1,4 +1,4 @@
-/** 房间服务器联调测试：需要先启动 `pnpm serve`。 */
+﻿/** 房间服务器联调测试：需要先启动 `pnpm serve`。 */
 import assert from 'node:assert/strict';
 
 const URL = process.env.WS_URL ?? 'ws://127.0.0.1:8787/ws';
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   assert.equal(err.t, 'error', '抢手应被拒绝');
 
   // 先行方结束出牌阶段，进入落子
-  starter.send({ t: 'act', a: 'end' });
+  starter.send({ t: 'act', a: 'draw' });
   const s1 = await starter.wait();
   const s2 = await second.wait();
   assert.equal(s1.phase, 'placing', '结束出牌后进入落子');
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
   assert.equal(secondView.oppCount, starterView.you.length);
 
   // 另一方结束出牌后落子
-  second.send({ t: 'act', a: 'end' });
+  second.send({ t: 'act', a: 'draw' });
   await second.wait();
   await starter.wait();
   second.send({ t: 'place', x: 8, y: 8 });
@@ -135,3 +135,4 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
