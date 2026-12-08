@@ -1,3 +1,4 @@
 nodeLinker: hoisted
-onlyBuiltDependencies:
-  - esbuild
+# pnpm 11 用 allowBuilds（旧名 onlyBuiltDependencies 已不读），放行 esbuild 的安装脚本
+allowBuilds:
+  esbuild: true
