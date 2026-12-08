@@ -113,6 +113,11 @@ app.innerHTML = `
       <div class="modal-body" id="modal-body"></div>
     </div>
   </div>
+  <div class="mobile-tools" id="mobile-tools">
+    <button id="m-log">记录</button>
+    <button id="m-rules">规则</button>
+    <button id="m-cards">图鉴</button>
+  </div>
   <div class="toast" id="toast"></div>
 `;
 
@@ -145,8 +150,7 @@ const el = {
   oppInfo: document.querySelector<HTMLElement>('#opp-info')!,
   modal: document.querySelector<HTMLElement>('#modal')!,
   modalTitle: document.querySelector<HTMLElement>('#modal-title')!,
-  modalBody: document.querySelector<HTMLElement>('#modal-body')!,
-  countOpp: document.querySelector<HTMLElement>('#count-opp')!,
+  modalBody: document.querySelector<HTMLElement>('#modal-body')!,  countOpp: document.querySelector<HTMLElement>('#count-opp')!,
   log: document.querySelector<HTMLElement>('#log')!,
   banner: document.querySelector<HTMLElement>('#banner')!,
   bannerTitle: document.querySelector<HTMLElement>('#banner-title')!,
@@ -174,6 +178,18 @@ let hover: { x: number; y: number } | null = null;
 let pendingKey = '';
 let selection: number[] = [];
 let previewUid: number | null = null;
+let modalKind: 'rules' | 'cards' | 'log' | 'card' | null = null;
+
+const isMobileView = (): boolean => window.matchMedia('(max-width: 820px)').matches;
+
+function logRowsHtml(s: Snapshot): string {
+  return s.log
+    .map((entry) => {
+      const cls = entry.kind === 'win' ? 'win' : entry.kind === 'card' ? 'card' : entry.player === s.side ? 'self' : '';
+      return `<div class="row ${cls}">${logHtml(entry.text)}</div>`;
+    })
+    .join('');
+}
 
 const stoneKey = (x: number, y: number): number => y * 16 + x;
 
@@ -463,7 +479,9 @@ function render(): void {
   el.btnEnd.hidden = !snap.canEnd;
 
   const pd = snap.pending;
-  if (pd && pd.you) {    el.pendingbar.hidden = false;
+  el.pendingbar.classList.toggle('card-choice', !!pd && (pd.kind === 'enemyCards' || pd.kind === 'ownCards'));
+  if (pd && pd.you) {
+    el.pendingbar.hidden = false;
     el.pendingPrompt.textContent = pd.prompt;
     el.pendingCount.textContent = `已选 ${selection.length}/${pd.max}`;
     if (pd.kind === 'enemyCards' || pd.kind === 'ownCards') {
@@ -501,13 +519,13 @@ function render(): void {
   el.again.hidden = el.restart.hidden;
   el.waiting.hidden = snap.oppConnected;
 
-  el.log.innerHTML = snap.log
-    .map((entry) => {
-      const cls = entry.kind === 'win' ? 'win' : entry.kind === 'card' ? 'card' : entry.player === snap!.side ? 'self' : '';
-      return `<div class="row ${cls}">${logHtml(entry.text)}</div>`;
-    })
-    .join('');
+  const rows = logRowsHtml(snap);
+  el.log.innerHTML = rows;
   el.log.scrollTop = el.log.scrollHeight;
+  if (modalKind === 'log' && !el.modal.hidden) {
+    el.modalBody.innerHTML = `<div class="log log-overlay">${rows}</div>`;
+    el.modalBody.scrollTop = el.modalBody.scrollHeight;
+  }
 
   if (snap.phase === 'over' && snap.winner !== null) {
     el.banner.classList.add('show');
@@ -670,6 +688,14 @@ el.handStrip.addEventListener('click', (ev) => {
     return;
   }
 
+  // 手机端：点一下直接弹出卡牌介绍，可从弹窗里打出，避免两段点击
+  if (isMobileView() && !(snap.window && snap.window.you)) {
+    const mobileCard = snap.you.find((c) => c.uid === uid);
+    if (!mobileCard) return;
+    openCardDetail(mobileCard.id, mobileCard.ok ? uid : undefined);
+    return;
+  }
+
   if (snap.window && snap.window.you) {
     if (snap.window.options.some((o) => o.uid === uid)) {
       room?.respond(uid);
@@ -762,17 +788,28 @@ setupCanvas();
 // ---------- 规则 / 图鉴 ----------
 
 function openGuide(kind: 'rules' | 'cards'): void {
+  modalKind = kind;
   el.modalTitle.textContent = kind === 'rules' ? '规则说明' : '卡牌图鉴';
   el.modalBody.innerHTML = kind === 'rules' ? renderRulesHtml() : renderCardsHtml();
   el.modal.hidden = false;
   el.modalBody.scrollTop = 0;
 }
 
+function openLog(): void {
+  modalKind = 'log';
+  el.modalTitle.textContent = '对局记录';
+  el.modalBody.innerHTML = snap ? `<div class="log log-overlay">${logRowsHtml(snap)}</div>` : '<p class="hint">还没有记录</p>';
+  el.modal.hidden = false;
+  el.modalBody.scrollTop = el.modalBody.scrollHeight;
+}
+
 function closeGuide(): void {
+  modalKind = null;
   el.modal.hidden = true;
 }
 
-function openCardDetail(id: string): void {
+function openCardDetail(id: string, playUid?: number): void {
+  modalKind = 'card';
   const def = CARD_BY_ID[id];
   if (!def) return;
   el.modalTitle.textContent = '卡牌介绍';
@@ -783,6 +820,7 @@ function openCardDetail(id: string): void {
         <h4>${escapeHtml(def.name)}</h4>
         <p class="cat ${def.category}">${CATEGORY_NAMES[def.category]}牌 · 牌堆 ${def.copies} 张</p>
         <p>${escapeHtml(def.text)}</p>
+        ${playUid !== undefined ? `<button class="primary play-from-detail" data-play-uid="${playUid}">打出这张牌</button>` : ''}
       </div>
     </div>`;
   el.modal.hidden = false;
@@ -793,6 +831,21 @@ el.log.addEventListener('click', (ev) => {
   const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
   const id = btn?.dataset.cardId;
   if (id) openCardDetail(id);
+});
+
+document.querySelector('#m-log')!.addEventListener('click', openLog);
+document.querySelector('#m-rules')!.addEventListener('click', () => openGuide('rules'));
+document.querySelector('#m-cards')!.addEventListener('click', () => openGuide('cards'));
+
+el.modalBody.addEventListener('click', (ev) => {
+  const play = (ev.target as HTMLElement).closest<HTMLElement>('[data-play-uid]');
+  if (play?.dataset.playUid) {
+    room?.playCard(Number(play.dataset.playUid));
+    closeGuide();
+    return;
+  }
+  const link = (ev.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
+  if (link?.dataset.cardId) openCardDetail(link.dataset.cardId);
 });
 
 document.querySelector('#lobby-rules')!.addEventListener('click', () => openGuide('rules'));
