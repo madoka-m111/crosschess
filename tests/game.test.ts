@@ -96,11 +96,12 @@ function give(g: Game, id: string, times = 1): void {
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
   assert.equal(g.hands[0].length, before + 1, '打出 1 张又摸 1 张，净 +1');
-  assert.equal(g.playBudget, 2, '蚀时狼妃之后还能再出 2 张');
+  assert.equal(g.playBudget, 0, '普通出牌次数已用完');
+  assert.equal(g.extraCards, 2, '狼妃给 2 张额外额度');
   give(g, 'werewolf');
   const uid2 = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid2).ok, true);
-  assert.equal(g.playBudget, 1, '用掉一张后还剩 1 次');
+  assert.equal(g.extraCards, 1, '用掉一张额度');
 }
 
 // 丘比特：下两个自己的回合出牌数 +1
@@ -558,6 +559,33 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.playCard(witch).ok, true);
   assert.equal(g.window, null, '对方没术牌，直接把窗口结算掉，不能反过来问出牌方');
   assert.equal(g.pending?.effect, 'witch', '女巫正常进入选目标');
+}
+
+// 蚀时狼妃的两张额度是硬上限：预言家、野孩子这种免费牌也要占额度
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('knight')];
+  g.hands[0] = [makeCard('timeWolf'), makeCard('seer'), makeCard('wildChild'), makeCard('werewolf')];
+  const [wolf, seer, wild, werewolf] = g.hands[0].map((c) => c.uid);
+  assert.equal(g.playCard(wolf).ok, true);
+  assert.equal(g.extraCards, 2);
+  assert.equal(g.playCard(seer).ok, true, '预言家免费但占额度');
+  assert.equal(g.extraCards, 1);
+  assert.equal(g.playCard(wild).ok, true);
+  assert.equal(g.extraCards, 0);
+  assert.equal(g.pending?.hidden, true, '野孩子盲选');
+  g.choose([g.hands[1][0].uid]);
+  assert.equal(g.canPlay(werewolf), false, '额度用完就不能再出牌');
+}
+
+// 野孩子、狼美人都是盲选
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('werewolf')];
+  give(g, 'wolfBeauty');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  g.playCard(uid);
+  assert.equal(g.pending?.hidden, true);
 }
 
 console.log('game.test.ts 全部通过');

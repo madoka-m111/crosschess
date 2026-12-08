@@ -100,6 +100,8 @@ export class Game {
   firstPlayer: Player = 0;
 
   playBudget = 0;
+  /** 蚀时狼妃给的额外出牌额度：不区分义/贪，也算术牌，用一张少一张。 */
+  extraCards = 0;
   playedAny = false;
   playedTanThisTurn = false;
   turnNoCard = false;
@@ -240,6 +242,7 @@ export class Game {
     }
 
     this.playBudget = 1 + (cupid ? 1 : 0);
+    this.extraCards = 0;
     if (this.forcedCard[p] !== null) this.playBudget = 1;
     this.playedAny = false;
     this.playedTanThisTurn = false;
@@ -276,7 +279,8 @@ export class Game {
   }
 
   canPlay(uid: number): boolean {
-    if (this.phase !== 'play' || this.pending || this.playBudget <= 0 || this.turnNoCard) return false;
+    if (this.phase !== 'play' || this.pending || this.turnNoCard) return false;
+    if (this.playBudget <= 0 && this.extraCards <= 0) return false;
     const card = this.hands[this.current].find((c) => c.uid === uid);
     if (!card) return false;
     const def = CARD_BY_ID[card.defId];
@@ -308,7 +312,7 @@ export class Game {
     if (this.phase !== 'play') return { ok: false, msg: '现在不在出牌阶段' };
     if (this.pending) return { ok: false, msg: '请先完成当前选择' };
     if (this.turnNoCard) return { ok: false, msg: '你本回合不能使用牌' };
-    if (this.playBudget <= 0) return { ok: false, msg: '本回合出牌次数已用完' };
+    if (this.playBudget <= 0 && this.extraCards <= 0) return { ok: false, msg: '本回合出牌次数已用完' };
     const idx = this.hands[this.current].findIndex((c) => c.uid === uid);
     if (idx < 0) return { ok: false, msg: '手牌里没有这张' };
     const card = this.hands[this.current][idx];
@@ -352,7 +356,9 @@ export class Game {
     }
 
     const free = this.isFreeCard(def.id, this.current);
-    if (!free) this.playBudget--;
+    // 狼妃额度优先消耗；狼妃自己算普通出牌，不占这 2 张
+    if (this.extraCards > 0 && def.id !== 'timeWolf') this.extraCards--;
+    else if (!free) this.playBudget--;
     this.playedAny = true;
 
     const caster = this.current;
@@ -909,8 +915,8 @@ export class Game {
       }
       case 'timeWolf': {
         const got = this.draw(p, 1);
-        this.playBudget += 2;
-        this.log.push({ text: `蚀时狼妃：摸 ${got} 张，本回合可再用 2 张牌`, player: p, kind: 'card' });
+        this.extraCards += 2;
+        this.log.push({ text: `蚀时狼妃：摸 ${got} 张，本回合还能再用 2 张牌`, player: p, kind: 'card' });
         return { ok: true };
       }
       case 'seer': {
@@ -956,12 +962,13 @@ export class Game {
         this.pending = {
           player: p,
           kind: 'enemyCards',
-          prompt: '野孩子：选择展示对方一张手牌',
+          prompt: '野孩子：盲选对方一张手牌展示',
           min: 1,
           max: 1,
           effect: 'wildChild',
           stage: 1,
           data: {},
+          hidden: true,
         };
         return { ok: true, free: true };
       case 'gravedigger':
@@ -998,12 +1005,13 @@ export class Game {
         this.pending = {
           player: p,
           kind: 'enemyCards',
-          prompt: '狼美人：选择展示对方一张手牌',
+          prompt: '狼美人：盲选对方一张手牌展示',
           min: 1,
           max: 1,
           effect: 'wolfBeauty',
           stage: 1,
           data: {},
+          hidden: true,
         };
         return { ok: true };
       case 'miracleMerchant':

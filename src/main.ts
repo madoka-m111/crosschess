@@ -134,6 +134,8 @@ const el = {
   lobby: document.querySelector<HTMLElement>('#lobby')!,
   lobbyErr: document.querySelector<HTMLElement>('#lobby-err')!,
   codeInput: document.querySelector<HTMLInputElement>('#code-input')!,
+  joinBtn: document.querySelector<HTMLButtonElement>('#join')!,
+  createBtn: document.querySelector<HTMLButtonElement>('#create')!,
   turnDot: document.querySelector<HTMLElement>('#turn-dot')!,
   who: document.querySelector<HTMLElement>('#who')!,
   meta: document.querySelector<HTMLElement>('#meta')!,
@@ -597,15 +599,18 @@ function connect(): RoomClient {
   room = createRoomClient(TRANSPORT, {
     onState(state) {
       snap = state;
+      resetBusy();
       el.lobby.classList.add('hidden');
       render();
     },
     onError(msg) {
+      resetBusy();
       if (!msg) return;
       showToast(msg);
       if (!el.lobby.classList.contains('hidden')) el.lobbyErr.textContent = msg;
     },
     onClose(msg) {
+      resetBusy();
       showToast(msg);
     },
   });
@@ -613,15 +618,35 @@ function connect(): RoomClient {
 }
 
 function createRoom(): void {
+  el.lobbyErr.textContent = '';
+  setBusy('create', '创建中…');
   connect().create();
 }
 
 function joinRoom(code: string): void {
   if (code.length < 4) {
-    el.lobbyErr.textContent = '房间码是 4 位';
+    el.lobbyErr.textContent = '房间码是 4 位，例如 K7QM';
+    showToast('房间码是 4 位');
+    el.codeInput.focus();
     return;
   }
+  el.lobbyErr.textContent = '';
+  setBusy('join', '加入中…');
   connect().join(code);
+}
+
+function setBusy(which: 'join' | 'create', text: string): void {
+  const btn = which === 'join' ? el.joinBtn : el.createBtn;
+  btn.disabled = true;
+  btn.textContent = text;
+  window.setTimeout(() => resetBusy(), 6000);
+}
+
+function resetBusy(): void {
+  el.joinBtn.disabled = false;
+  el.joinBtn.textContent = '加入';
+  el.createBtn.disabled = false;
+  el.createBtn.textContent = '创建房间';
 }
 
 document.querySelector('#create')!.addEventListener('click', createRoom);
