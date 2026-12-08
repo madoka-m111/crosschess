@@ -22,6 +22,7 @@ export interface RoomClient {
   endPlay(): void;
   playCard(uid: number): void;
   choose(sel: number[]): void;
+  respond(uid: number | null): void;
   restart(): void;
   close(): void;
 }
@@ -115,6 +116,10 @@ export class WsRoom implements RoomClient {
     this.send({ t: 'choose', sel });
   }
 
+  respond(uid: number | null): void {
+    this.send({ t: 'respond', uid });
+  }
+
   restart(): void {
     this.send({ t: 'restart' });
   }
@@ -201,6 +206,18 @@ export class PeerRoom implements RoomClient {
     if (msg.t === 'place') {
       if (this.game.current !== 1) return;
       if (this.game.place(Number(msg.x), Number(msg.y))) this.push();
+      return;
+    }
+    if (msg.t === 'respond') {
+      const w = this.game.window;
+      if (!w || w.priority !== 1) {
+        this.sendToGuest({ t: 'error', msg: '还没轮到你响应' });
+        return;
+      }
+      const uid = msg.uid === null || msg.uid === undefined ? null : Number(msg.uid);
+      const res = this.game.respond(uid);
+      if (!res.ok) this.sendToGuest({ t: 'error', msg: res.msg ?? '响应无效' });
+      this.push();
       return;
     }
     if (msg.t === 'choose') {
@@ -308,6 +325,14 @@ export class PeerRoom implements RoomClient {
       return;
     }
     this.hostAction((g) => g.choose(sel));
+  }
+
+  respond(uid: number | null): void {
+    if (!this.isHost) {
+      this.sendToGuest({ t: 'respond', uid });
+      return;
+    }
+    this.hostAction((g) => g.respond(uid));
   }
 
   close(): void {

@@ -1,0 +1,322 @@
+[
+  {
+    "id": "commoner",
+    "name": "平民",
+    "cat": "shu",
+    "text": "手牌中平民牌达到2时，即刻丢弃两张平民牌摸三张牌，此效果不占用落子前出牌次数",
+    "copies": 6,
+    "latin": "COMMONER",
+    "index": 1,
+    "file": "01-commoner.png"
+  },
+  {
+    "id": "oldRogue",
+    "name": "老流氓",
+    "cat": "shu",
+    "text": "①可作平民使用；②此牌被对方展示时，持有者消耗此牌并摸两张牌",
+    "copies": 2,
+    "latin": "OLD ROGUE",
+    "index": 2,
+    "file": "02-oldRogue.png"
+  },
+  {
+    "id": "seer",
+    "name": "预言家",
+    "cat": "yi",
+    "text": "展示对方手中所有牌，若对方没有贪牌或“咒狐”牌，本次使用牌不计入次数",
+    "copies": 2,
+    "latin": "SEER",
+    "index": 3,
+    "file": "03-seer.png"
+  },
+  {
+    "id": "witch",
+    "name": "女巫",
+    "cat": "yi",
+    "text": "使用后消除对方至多两个子",
+    "copies": 2,
+    "latin": "WITCH",
+    "index": 4,
+    "file": "04-witch.png"
+  },
+  {
+    "id": "guard",
+    "name": "守卫",
+    "cat": "shu",
+    "text": "自身棋子将被消除时，可用此牌抵消本次消除并摸一张牌",
+    "copies": 2,
+    "latin": "GUARD",
+    "index": 5,
+    "file": "05-guard.png"
+  },
+  {
+    "id": "hunter",
+    "name": "猎人",
+    "cat": "shu",
+    "text": "当对方达成“十字连线”条件后，可用此牌消除对方五个子",
+    "copies": 2,
+    "latin": "HUNTER",
+    "index": 6,
+    "file": "06-hunter.png"
+  },
+  {
+    "id": "idiot",
+    "name": "白痴",
+    "cat": "shu",
+    "text": "对方使用牌时，可用此牌令之无效",
+    "copies": 4,
+    "latin": "IDIOT",
+    "index": 7,
+    "file": "07-idiot.png"
+  },
+  {
+    "id": "knight",
+    "name": "骑士",
+    "cat": "yi",
+    "text": "对方下一回合若使用贪牌，则该贪牌无效；否则你摸两张牌",
+    "copies": 2,
+    "latin": "KNIGHT",
+    "index": 8,
+    "file": "08-knight.png"
+  },
+  {
+    "id": "dreamweaver",
+    "name": "摄梦人",
+    "cat": "shu",
+    "text": "对方使用术牌后，可使用此牌令之无效并获得对方使用的这张术牌",
+    "copies": 2,
+    "latin": "DREAMWEAVER",
+    "index": 9,
+    "file": "09-dreamweaver.png"
+  },
+  {
+    "id": "demonHunter",
+    "name": "猎魔人",
+    "cat": "yi",
+    "text": "令对方丢弃手中所有贪牌，若丢弃牌数为0，则使用者也丢弃手中所有贪牌",
+    "copies": 2,
+    "latin": "DEMON HUNTER",
+    "index": 10,
+    "file": "10-demonHunter.png"
+  },
+  {
+    "id": "werewolf",
+    "name": "狼人",
+    "cat": "tan",
+    "text": "一张狼人牌使用后额外落一子，狼人牌可一次性叠加打出，视为额外落等量子",
+    "copies": 6,
+    "latin": "WEREWOLF",
+    "index": 11,
+    "file": "11-werewolf.png"
+  },
+  {
+    "id": "wolfKing",
+    "name": "狼王",
+    "cat": "tan",
+    "text": "额外落四子",
+    "copies": 2,
+    "latin": "WOLF KING",
+    "index": 12,
+    "file": "12-wolfKing.png"
+  },
+  {
+    "id": "whiteWolfKing",
+    "name": "白狼王",
+    "cat": "tan",
+    "text": "消除自己两子，消除对方五子",
+    "copies": 2,
+    "latin": "WHITE WOLF KING",
+    "index": 13,
+    "file": "13-whiteWolfKing.png"
+  },
+  {
+    "id": "wolfBeauty",
+    "name": "狼美人",
+    "cat": "tan",
+    "text": "选择展示对方一张牌，若此牌为义牌或贪牌，则其下个回合必须选择出牌且只能出这张牌；若不为义牌或贪牌则直接丢弃",
+    "copies": 2,
+    "latin": "WOLF BEAUTY",
+    "index": 14,
+    "file": "14-wolfBeauty.png"
+  },
+  {
+    "id": "nightmare",
+    "name": "噩梦之影",
+    "cat": "tan",
+    "text": "对方接下来两回合不可使用牌",
+    "copies": 2,
+    "latin": "NIGHTMARE",
+    "index": 15,
+    "file": "15-nightmare.png"
+  },
+  {
+    "id": "undeadKnight",
+    "name": "恶灵骑士",
+    "cat": "shu",
+    "text": "对方对你使用牌时，打出此牌可令效果反弹",
+    "copies": 2,
+    "latin": "UNDEAD KNIGHT",
+    "index": 16,
+    "file": "16-undeadKnight.png"
+  },
+  {
+    "id": "miracleMerchant",
+    "name": "奇迹商人",
+    "cat": "yi",
+    "text": "获得对方一张牌，然后再交还给对方一张牌。若这两张牌不是同一张牌，则你摸一张牌",
+    "copies": 2,
+    "latin": "MIRACLE MERCHANT",
+    "index": 17,
+    "file": "17-miracleMerchant.png"
+  },
+  {
+    "id": "thief",
+    "name": "盗贼",
+    "cat": "tan",
+    "text": "获得对方两张牌，若此牌不应使用离开你的手牌区，你要额外丢弃两张牌（不足则全弃）",
+    "copies": 2,
+    "latin": "THIEF",
+    "index": 18,
+    "file": "18-thief.png"
+  },
+  {
+    "id": "prince",
+    "name": "定序王子",
+    "cat": "yi",
+    "text": "使用后在自己本次落子后额外获得一个新的回合",
+    "copies": 2,
+    "latin": "PRINCE",
+    "index": 19,
+    "file": "19-prince.png"
+  },
+  {
+    "id": "timeWolf",
+    "name": "蚀时狼妃",
+    "cat": "tan",
+    "text": "摸一张牌并可立即使用至多两张牌",
+    "copies": 2,
+    "latin": "TIME WOLF",
+    "index": 20,
+    "file": "20-timeWolf.png"
+  },
+  {
+    "id": "whiteLady",
+    "name": "纯白之女",
+    "cat": "shu",
+    "text": "对方落子达成十字连线条件后，使用此牌可将本次对方落的子变成自己的",
+    "copies": 2,
+    "latin": "WHITE LADY",
+    "index": 21,
+    "file": "21-whiteLady.png"
+  },
+  {
+    "id": "wolfWitch",
+    "name": "狼巫",
+    "cat": "tan",
+    "text": "使用后接下来三次常规落子可以额外落两子",
+    "copies": 2,
+    "latin": "WOLF WITCH",
+    "index": 22,
+    "file": "22-wolfWitch.png"
+  },
+  {
+    "id": "bomber",
+    "name": "炸弹人",
+    "cat": "shu",
+    "text": "对方达成十字连线条件后，使用此牌可消除一个5×5格子内的所有棋子",
+    "copies": 2,
+    "latin": "BOMBER",
+    "index": 23,
+    "file": "23-bomber.png"
+  },
+  {
+    "id": "wildChild",
+    "name": "野孩子",
+    "cat": "tan",
+    "text": "展示对方一张牌，若为贪牌则你落四子，不为贪牌你摸两张牌，此牌使用不计入落子前用牌次数",
+    "copies": 2,
+    "latin": "WILD CHILD",
+    "index": 24,
+    "file": "24-wildChild.png"
+  },
+  {
+    "id": "secretAdmirer",
+    "name": "暗恋者",
+    "cat": "yi",
+    "text": "将对方上个回合落的所有子变成自己的",
+    "copies": 2,
+    "latin": "SECRET ADMIRER",
+    "index": 25,
+    "file": "25-secretAdmirer.png"
+  },
+  {
+    "id": "gravedigger",
+    "name": "守墓人",
+    "cat": "yi",
+    "text": "从弃牌堆中随机拿出一张牌使用，若为义牌，则继续重复此流程",
+    "copies": 1,
+    "latin": "GRAVEDIGGER",
+    "index": 26,
+    "file": "26-gravedigger.png"
+  },
+  {
+    "id": "gargoyle",
+    "name": "石像鬼",
+    "cat": "tan",
+    "text": "从牌堆中随机拿出一张牌使用，若为贪牌，则继续重复此流程",
+    "copies": 1,
+    "latin": "GARGOYLE",
+    "index": 27,
+    "file": "27-gargoyle.png"
+  },
+  {
+    "id": "cupid",
+    "name": "丘比特",
+    "cat": "yi",
+    "text": "使用后下两回合自己的出牌数加一",
+    "copies": 2,
+    "latin": "CUPID",
+    "index": 28,
+    "file": "28-cupid.png"
+  },
+  {
+    "id": "foxSpirit",
+    "name": "咒狐",
+    "cat": "shu",
+    "text": "对方达成十字连线条件后，若此牌在你手中，则视为你胜利；此牌被预言家展示后，丢弃到弃牌堆中",
+    "copies": 1,
+    "latin": "FOX SPIRIT",
+    "index": 29,
+    "file": "29-foxSpirit.png"
+  },
+  {
+    "id": "bloodMoon",
+    "name": "血月使徒",
+    "cat": "tan",
+    "text": "接下来两回合的落子前出牌，双方都只能使用贪牌，且不使用牌将无法摸牌，而是直接进入落子阶段",
+    "copies": 2,
+    "latin": "BLOOD MOON",
+    "index": 30,
+    "file": "30-bloodMoon.png"
+  },
+  {
+    "id": "magician",
+    "name": "魔术师",
+    "cat": "yi",
+    "text": "交换双方手牌",
+    "copies": 1,
+    "latin": "MAGICIAN",
+    "index": 31,
+    "file": "31-magician.png"
+  },
+  {
+    "id": "crow",
+    "name": "乌鸦",
+    "cat": "yi",
+    "text": "对方接下来两次出牌前必须丢弃一张牌，否则无法使用任何牌",
+    "copies": 2,
+    "latin": "CROW",
+    "index": 32,
+    "file": "32-crow.png"
+  }
+]

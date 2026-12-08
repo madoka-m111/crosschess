@@ -69,39 +69,54 @@ async function main(): Promise<void> {
   const hostSeesPeer = await host.wait();
   assert.equal(hostSeesPeer.oppConnected, true, '房主应看到对手在线');
 
+  // 先行方是随机的，按 current 决定谁先动
+  const starterIsHost = joined.current === 0;
+  const starter = starterIsHost ? host : guest;
+  const second = starterIsHost ? guest : host;
+  const starterSide = starterIsHost ? 0 : 1;
+  const secondSide = starterIsHost ? 1 : 0;
+
+  const mine = starterSide === 0 ? hostSeesPeer : joined;
+  assert.equal(mine.side, starterSide);
+
   // 未轮到的人不能落子
-  guest.send({ t: 'place', x: 5, y: 5 });
-  const err = await guest.wait();
+  second.send({ t: 'place', x: 5, y: 5 });
+  const err = await second.wait();
   assert.equal(err.t, 'error', '抢手应被拒绝');
 
-  // 房主结束出牌阶段，进入落子
-  host.send({ t: 'act', a: 'end' });
-  const hostPlay = await host.wait();
-  const guestPlay = await guest.wait();
-  assert.equal(hostPlay.phase, 'placing', '结束出牌后进入落子');
-  assert.equal(guestPlay.phase, 'placing');
+  // 先行方结束出牌阶段，进入落子
+  starter.send({ t: 'act', a: 'end' });
+  const s1 = await starter.wait();
+  const s2 = await second.wait();
+  assert.equal(s1.phase, 'placing', '结束出牌后进入落子');
+  assert.equal(s2.phase, 'placing');
 
-  // 房主落子，双方都收到更新
-  host.send({ t: 'place', x: 7, y: 7 });
-  const hostState = await host.wait();
-  const guestState = await guest.wait();
-  assert.equal(hostState.board[7 * 15 + 7], 0, '房主落黑子');
-  assert.equal(guestState.board[7 * 15 + 7], 0, '对手也应看到黑子');
-  assert.equal(guestState.current, 1, '落子后轮到白方');
-  assert.equal(guestState.you.length, 4, '白方手牌 4 张');
-  assert.equal(hostState.oppCount, 4, '黑方只拿到对手手牌数量');
-  assert.equal(hostState.you.length, 3, '黑方手牌 3 张');
-  assert.equal(guestState.phase, 'play', '白方进入出牌阶段');
+  // 落子，双方都收到更新
+  starter.send({ t: 'place', x: 7, y: 7 });
+  const a1 = await starter.wait();
+  const a2 = await second.wait();
+  assert.equal(a1.board[7 * 15 + 7], starterSide, '先手方落子');
+  assert.equal(a2.board[7 * 15 + 7], starterSide, '对手也看到这颗子');
+  assert.equal(a2.current, secondSide, '落子后轮到另一方');
+  assert.equal(a2.phase, 'play', '对方进入出牌阶段');
 
-  // 白方结束出牌阶段后落子
-  guest.send({ t: 'act', a: 'end' });
-  await guest.wait();
-  await host.wait();
-  guest.send({ t: 'place', x: 8, y: 8 });
-  const g2 = await guest.wait();
-  const h2 = await host.wait();
-  assert.equal(g2.board[8 * 15 + 8], 1, '白子落下');
-  assert.equal(h2.current, 0, '回到黑方');
+  // 手牌只暴露张数（平民自动弃 2 摸 3 会让张数有浮动）
+  const starterView = starterSide === 0 ? a1 : a2;
+  const secondView = starterSide === 0 ? a2 : a1;
+  assert.ok(starterView.you.length >= 3, '先手至少 3 张');
+  assert.ok(secondView.you.length >= 3, '后手至少 3 张');
+  assert.equal(starterView.oppCount, secondView.you.length, '只拿得到对手张数');
+  assert.equal(secondView.oppCount, starterView.you.length);
+
+  // 另一方结束出牌后落子
+  second.send({ t: 'act', a: 'end' });
+  await second.wait();
+  await starter.wait();
+  second.send({ t: 'place', x: 8, y: 8 });
+  const b1 = await second.wait();
+  const b2 = await starter.wait();
+  assert.equal(b1.board[8 * 15 + 8], secondSide, '后手方落子');
+  assert.equal(b2.current, starterSide, '又回到先手方');
 
   // 房间已满时第三人进不来
   const third = await client();

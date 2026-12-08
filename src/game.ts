@@ -3,7 +3,7 @@
 import { Board, LineScorer, other, PLAYER_NAMES, type Coord, type Player } from './board.ts';
 import { CARDS, CARD_BY_ID, makeCard, cardName, type CardInstance } from './cards.ts';
 
-export type Phase = 'turnStart' | 'play' | 'placing' | 'over';
+export type Phase = 'turnStart' | 'play' | 'placing' | 'window' | 'over';
 
 export interface LogEntry {
   text: string;
@@ -30,7 +30,37 @@ export interface Pending {
   data: Record<string, unknown>;
 }
 
+export type WindowKind = 'card' | 'judge';
+
+export interface StackItem {
+  player: Player;
+  cardId: string;
+  uid: number;
+  card: CardInstance;
+  negated: boolean;
+  reflected: boolean;
+}
+
+export interface ReactionWindow {
+  kind: WindowKind;
+  /** 触发方：出牌的人 / 达成十字连线的人。 */
+  caster: Player;
+  /** 当前该谁响应。 */
+  priority: Player;
+  passes: number;
+  stack: StackItem[];
+  /** 被响应的那张主动牌（判定窗口为空）。 */
+  triggerCardId: string;
+  triggerCard: CardInstance | null;
+  /** 这张主动牌是否会消除棋子（决定守卫是否可用）。 */
+  eliminating: boolean;
+  prompt: string;
+}
+
 export const HAND_LIMIT = 7;
+
+/** 会消除棋子的主动牌，决定守卫能不能响应。 */
+const ELIMINATING = new Set(['witch', 'whiteWolfKing']);
 
 export function accelerationForRound(round: number): number {
   let bonus = 0;
@@ -85,6 +115,9 @@ export class Game {
 
   /** 等待玩家做选择的效果。 */
   pending: Pending | null = null;
+
+  /** 术牌响应窗口。 */
+  window: ReactionWindow | null = null;
 
   /** 每个玩家最近一个回合落下的棋子，供「暗恋者」使用。 */
   lastTurnStones: [Coord[], Coord[]] = [[], []];
@@ -294,13 +327,292 @@ export class Game {
       return { ok: true };
     }
 
-    const res = this.applyCard(def.id, this.current);
-    this.discard.push(card);
-    if (!res.ok) return res;
-
-    if (!res.free) this.playBudget--;
+    const free = this.isFreeCard(def.id, this.current);
+    if (!free) this.playBudget--;
     this.playedAny = true;
+
+    const caster = this.current;
+    if (this.hasReaction(other(caster), 'card', ELIMINATING.has(def.id))) {
+      this.phase = 'window';
+      this.window = {
+        kind: 'card',
+        caster,
+        priority: other(caster),
+        passes: 0,
+        stack: [{ player: caster, cardId: def.id, uid, card, negated: false, reflected: false }],
+        triggerCardId: def.id,
+        triggerCard: card,
+        eliminating: ELIMINATING.has(def.id),
+        prompt: `${PLAYER_NAMES[caster]}打出 ${def.name}`,
+      };
+      this.advanceWindow();
+      return { ok: true };
+    }
+    return this.executeCard(def.id, caster, card, {});
+  }
+
+  private isFreeCard(id: string, p: Player): boolean {
+    if (id === 'wildChild') return true;
+    if (id === 'seer') {
+      const o = other(p);
+      const hasTan = this.hands[o].some((c) => CARD_BY_ID[c.defId].category === 'tan');
+      const hasFox = this.hands[o].some((c) => c.defId === 'foxSpirit');
+      return !hasTan && !hasFox;
+    }
+    return false;
+  }
+
+  private executeCard(
+    id: string,
+    actor: Player,
+    card: CardInstance,
+    flags: { eliminationBlocked?: boolean },
+  ): PlayResult {
+    const res = this.applyCard(id, actor, flags);
+    this.discard.push(card);
+    if (this.phase === 'window') this.phase = 'play';
     return res;
+  }
+
+  // ---------- 术牌响应窗口 ----------
+
+  private reactionIds(kind: WindowKind, eliminating: boolean): string[] {
+    if (kind === 'judge') return ['idiot', 'dreamweaver', 'undeadKnight', 'hunter', 'bomber', 'whiteLady', 'guard'];
+    const ids = ['idiot', 'dreamweaver', 'undeadKnight'];
+    if (eliminating) ids.push('guard');
+    return ids;
+  }
+
+  reactionCards(player: Player, kind: WindowKind, eliminating: boolean): CardInstance[] {
+    const ids = this.reactionIds(kind, eliminating);
+    return this.hands[player].filter((c) => ids.includes(c.defId));
+  }
+
+  private hasReaction(player: Player, kind: WindowKind, eliminating: boolean): boolean {
+    return this.reactionCards(player, kind, eliminating).length > 0;
+  }
+
+  private advanceWindow(): void {
+    const w = this.window;
+    if (!w) return;
+    if (w.passes >= 2) {
+      this.resolveWindow();
+      return;
+    }
+    if (!this.hasReaction(w.priority, w.kind, w.eliminating)) {
+      w.passes++;
+      w.priority = other(w.priority);
+      this.advanceWindow();
+    }
+  }
+
+  respond(uid: number | null): PlayResult {
+    const w = this.window;
+    if (!w) return { ok: false, msg: '现在没有响应窗口' };
+    if (uid === null) {
+      w.passes++;
+      w.priority = other(w.priority);
+      this.advanceWindow();
+      return { ok: true };
+    }
+    const card = this.hands[w.priority].find((c) => c.uid === uid);
+    if (!card) return { ok: false, msg: '手牌里没有这张' };
+    const allowed = this.reactionCards(w.priority, w.kind, w.eliminating).some((c) => c.uid === uid);
+    if (!allowed) return { ok: false, msg: '这张牌现在不能用' };
+    const i = this.hands[w.priority].findIndex((c) => c.uid === uid);
+    this.hands[w.priority].splice(i, 1);
+    this.log.push({ text: `${PLAYER_NAMES[w.priority]}响应打出 ${cardName(card)}`, player: w.priority, kind: 'card' });
+    w.stack.push({ player: w.priority, cardId: card.defId, uid, card, negated: false, reflected: false });
+    w.priority = other(w.priority);
+    w.passes = 0;
+    this.advanceWindow();
+    return { ok: true };
+  }
+
+  private resolveWindow(): void {
+    const w = this.window;
+    if (!w) return;
+    this.window = null;
+
+    if (w.kind === 'card') {
+      this.resolveCardWindow(w);
+    } else {
+      this.resolveJudgeWindow(w);
+    }
+  }
+
+  private resolveCardWindow(w: ReactionWindow): void {
+    const stack = w.stack;
+    const stolen = new Set<number>();
+    let eliminationBlocked = false;
+
+    for (let i = stack.length - 1; i >= 1; i--) {
+      const it = stack[i];
+      if (it.negated) continue;
+      const prev = stack[i - 1];
+      if (it.cardId === 'idiot') {
+        prev.negated = true;
+        this.log.push({ text: `白痴：无效了 ${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
+      } else if (it.cardId === 'dreamweaver') {
+        prev.negated = true;
+        stolen.add(i - 1);
+        this.hands[it.player].push(prev.card);
+        this.log.push({ text: `摄梦人：无效并夺走 ${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
+      } else if (it.cardId === 'undeadKnight') {
+        prev.negated = true;
+        prev.reflected = true;
+        this.log.push({ text: `恶灵骑士：${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}被反弹`, player: it.player, kind: 'card' });
+      } else if (it.cardId === 'guard') {
+        eliminationBlocked = true;
+        this.log.push({ text: '守卫：本次消除被抵消', player: it.player, kind: 'card' });
+      }
+    }
+
+    for (let i = 1; i < stack.length; i++) {
+      if (!stolen.has(i)) this.discard.push(stack[i].card);
+    }
+
+    this.phase = 'play';
+    const trigger = stack.length > 0 ? stack[0] : null;
+    if (trigger && trigger.negated && !trigger.reflected) {
+      this.discard.push(w.triggerCard!);
+      this.log.push({ text: `${CARD_BY_ID[w.triggerCardId]?.name ?? '这张牌'}被无效`, player: w.caster, kind: 'card' });
+      return;
+    }
+    const actor = trigger?.reflected ? other(w.caster) : w.caster;
+    if (trigger?.reflected) {
+      this.discard.push(w.triggerCard!);
+      this.log.push({ text: `效果反弹，改由 ${PLAYER_NAMES[actor]} 承受`, kind: 'card' });
+      this.applyCard(w.triggerCardId, actor, { eliminationBlocked }).ok;
+      return;
+    }
+    this.executeCard(w.triggerCardId, actor, w.triggerCard!, { eliminationBlocked });
+  }
+
+  private resolveJudgeWindow(w: ReactionWindow): void {
+    const stack = w.stack;
+    const stolen = new Set<number>();
+    const protectedPlayers = new Set<Player>();
+
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const it = stack[i];
+      if (it.negated) continue;
+      if (it.cardId === 'idiot' && i > 0) {
+        stack[i - 1].negated = true;
+        this.log.push({ text: `白痴：无效了 ${CARD_BY_ID[stack[i - 1].cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
+        continue;
+      }
+      if (it.cardId === 'dreamweaver' && i > 0) {
+        stack[i - 1].negated = true;
+        stolen.add(i - 1);
+        this.hands[it.player].push(stack[i - 1].card);
+        continue;
+      }
+      if (it.cardId === 'undeadKnight' && i > 0) {
+        stack[i - 1].negated = true;
+        continue;
+      }
+      if (it.cardId === 'guard') {
+        protectedPlayers.add(it.player);
+        this.log.push({ text: '守卫：保护自己的棋子', player: it.player, kind: 'card' });
+        continue;
+      }
+      if (it.cardId === 'hunter') {
+        this.removeStones(w.caster, 5, protectedPlayers);
+      } else if (it.cardId === 'bomber') {
+        this.bombArea(protectedPlayers);
+      } else if (it.cardId === 'whiteLady') {
+        this.convertLastStone(it.player);
+      }
+    }
+
+    for (let i = 0; i < stack.length; i++) {
+      if (!stolen.has(i)) this.discard.push(stack[i].card);
+    }
+
+    this.finishJudgement(w.caster);
+  }
+
+  private removeStones(target: Player, count: number, protectedPlayers: Set<Player>): void {
+    if (protectedPlayers.has(target)) {
+      this.log.push({ text: `${PLAYER_NAMES[target]}的棋子被守卫保护`, kind: 'card' });
+      return;
+    }
+    // 优先拆对方最长的那条线
+    const runs = this.board.runsOf(target, 1).sort((a, b) => b.cells.length - a.cells.length);
+    let removed = 0;
+    for (const run of runs) {
+      for (const c of run.cells) {
+        if (removed >= count) break;
+        if (this.board.remove(c.x, c.y)) removed++;
+      }
+      if (removed >= count) break;
+    }
+    this.log.push({ text: `消除 ${PLAYER_NAMES[target]} ${removed} 颗子`, kind: 'card' });
+  }
+
+  private bombArea(protectedPlayers: Set<Player>): void {
+    const last = this.lastPlacement;
+    if (!last) return;
+    const fromX = Math.max(0, last.x - 2);
+    const fromY = Math.max(0, last.y - 2);
+    let removed = 0;
+    for (let y = fromY; y < fromY + 5 && y < this.board.size; y++) {
+      for (let x = fromX; x < fromX + 5 && x < this.board.size; x++) {
+        const owner = this.board.get(x, y);
+        if (owner === null) continue;
+        if (protectedPlayers.has(owner)) continue;
+        if (this.board.remove(x, y)) removed++;
+      }
+    }
+    this.log.push({ text: `炸弹人：5×5 区域清除 ${removed} 颗子`, kind: 'card' });
+  }
+
+  private convertLastStone(player: Player): void {
+    const last = this.lastPlacement;
+    if (!last) return;
+    if (this.board.convert(last.x, last.y, player)) {
+      this.log.push({ text: `纯白之女：把最后一颗子变成 ${PLAYER_NAMES[player]} 的`, player, kind: 'card' });
+    }
+  }
+
+  private finishJudgement(p: Player): void {
+    if (this.board.hasWinLine(p)) {
+      const o = other(p);
+      const fox = this.hands[o].some((c) => c.defId === 'foxSpirit');
+      if (fox) {
+        this.winner = o;
+        this.phase = 'over';
+        this.log.push({ text: `咒狐：${PLAYER_NAMES[o]}反败为胜`, player: o, kind: 'win' });
+        return;
+      }
+      this.winner = p;
+      this.phase = 'over';
+      this.log.push({ text: `${PLAYER_NAMES[p]}达成十字连线，获胜`, player: p, kind: 'win' });
+      return;
+    }
+    this.phase = 'placing';
+    this.log.push({ text: '十字连线被术牌阻止，对局继续', kind: 'card' });
+    this.continueAfterTurn(p);
+  }
+
+  private continueAfterTurn(p: Player): void {
+    if (this.board.isFull()) {
+      this.winner = 'draw';
+      this.phase = 'over';
+      this.log.push({ text: '棋盘落满，平局', kind: 'win' });
+      return;
+    }
+    if (this.extraTurns[p] > 0) {
+      this.extraTurns[p]--;
+      this.log.push({ text: `${PLAYER_NAMES[p]}获得额外回合`, player: p, kind: 'info' });
+      this.beginTurn();
+      return;
+    }
+    this.turnsPlayed++;
+    this.round = Math.floor(this.turnsPlayed / 2) + 1;
+    this.current = other(p);
+    this.beginTurn();
   }
 
   // ---------- 选目标 ----------
@@ -320,6 +632,10 @@ export class Game {
     const o = other(p);
     switch (pd.effect) {
       case 'witch': {
+        if (pd.data.block) {
+          this.log.push({ text: '守卫抵消了女巫的消除', player: p, kind: 'card' });
+          return { ok: true };
+        }
         let n = 0;
         for (const k of sel) {
           const c = keyToCoord(k);
@@ -343,11 +659,15 @@ export class Game {
           max: 5,
           effect: 'whiteWolfKing-enemy',
           stage: 2,
-          data: {},
+          data: { block: pd.data.block === true },
         };
         return { ok: true };
       }
       case 'whiteWolfKing-enemy': {
+        if (pd.data.block) {
+          this.log.push({ text: '守卫抵消了白狼王的消除', player: p, kind: 'card' });
+          return { ok: true };
+        }
         let n = 0;
         for (const k of sel) {
           const c = keyToCoord(k);
@@ -361,7 +681,8 @@ export class Game {
         const card = this.hands[o].find((c) => c.uid === uid);
         if (!card) return { ok: false, msg: '对方手牌没有这张' };
         const def = CARD_BY_ID[card.defId];
-        this.log.push({ text: `狼美人：展示对方 ${def.name}`, player: p, kind: 'card' });
+        this.revealCard(o, card);
+        if (!this.hands[o].some((c) => c.uid === uid)) return { ok: true };
         if (def.category === 'yi' || def.category === 'tan') {
           this.forcedCard[o] = uid;
           this.log.push({ text: `对方下回合只能出 ${def.name}`, player: p, kind: 'card' });
@@ -378,6 +699,12 @@ export class Game {
         const card = this.hands[o].find((c) => c.uid === uid);
         if (!card) return { ok: false, msg: '对方手牌没有这张' };
         const def = CARD_BY_ID[card.defId];
+        this.revealCard(o, card);
+        if (!this.hands[o].some((c) => c.uid === uid)) {
+          const got = this.draw(p, 2);
+          this.log.push({ text: `老流氓触发，野孩子改为摸 ${got} 张`, player: p, kind: 'card' });
+          return { ok: true };
+        }
         this.log.push({ text: `野孩子：展示对方 ${def.name}`, player: p, kind: 'card' });
         if (def.category === 'tan') {
           this.extraPlacement += 4;
@@ -441,7 +768,19 @@ export class Game {
 
   // ---------- 卡牌效果 ----------
 
-  private applyCard(id: string, p: Player): PlayResult {
+  /** 展示一张手牌：老流氓被展示时弃掉并摸 2。 */
+  private revealCard(target: Player, card: CardInstance): void {
+    this.log.push({ text: `展示 ${PLAYER_NAMES[target]} 的 ${cardName(card)}`, kind: 'card' });
+    if (card.defId !== 'oldRogue') return;
+    const i = this.hands[target].findIndex((c) => c.uid === card.uid);
+    if (i < 0) return;
+    this.hands[target].splice(i, 1);
+    this.discard.push(card);
+    const got = this.draw(target, 2);
+    this.log.push({ text: `老流氓被展示：弃置并摸 ${got} 张`, player: target, kind: 'card' });
+  }
+
+  private applyCard(id: string, p: Player, flags: { eliminationBlocked?: boolean } = {}): PlayResult {
     const o = other(p);
     switch (id) {
       case 'werewolf':
@@ -494,6 +833,17 @@ export class Game {
         return { ok: true };
       }
       case 'seer': {
+        const revealed = [...this.hands[o]];
+        for (const card of revealed) this.revealCard(o, card);
+        const foxes = this.hands[o].filter((c) => c.defId === 'foxSpirit');
+        for (const f of foxes) {
+          const i = this.hands[o].findIndex((c) => c.uid === f.uid);
+          if (i >= 0) {
+            this.hands[o].splice(i, 1);
+            this.discard.push(f);
+          }
+        }
+        if (foxes.length) this.log.push({ text: '预言家：咒狐被展示，进入弃牌堆', player: p, kind: 'card' });
         const names = this.hands[o].map((c) => cardName(c)).join('、') || '空';
         this.log.push({ text: `预言家：对方手牌 ${names}`, player: p, kind: 'card' });
         const hasTan = this.hands[o].some((c) => CARD_BY_ID[c.defId].category === 'tan');
@@ -543,12 +893,14 @@ export class Game {
         this.pending = {
           player: p,
           kind: 'enemyStones',
-          prompt: '女巫：选择要消除的对方棋子（0-2 颗）',
+          prompt: flags.eliminationBlocked
+            ? '守卫抵消了这次消除，可以直接确认'
+            : '女巫：选择要消除的对方棋子（0-2 颗）',
           min: 0,
-          max: 2,
+          max: flags.eliminationBlocked ? 0 : 2,
           effect: 'witch',
           stage: 1,
-          data: {},
+          data: { block: flags.eliminationBlocked === true },
         };
         return { ok: true };
       case 'whiteWolfKing':
@@ -560,7 +912,7 @@ export class Game {
           max: 2,
           effect: 'whiteWolfKing-own',
           stage: 1,
-          data: {},
+          data: { block: flags.eliminationBlocked === true },
         };
         return { ok: true };
       case 'wolfBeauty':
@@ -676,30 +1028,27 @@ export class Game {
     this.trimHand(p);
 
     if (winLine) {
-      this.winner = p;
-      this.phase = 'over';
-      this.log.push({ text: `${PLAYER_NAMES[p]}达成十字连线，获胜`, player: p, kind: 'win' });
+      if (this.hasReaction(other(p), 'judge', true) || this.hasReaction(p, 'judge', true)) {
+        this.phase = 'window';
+        this.window = {
+          kind: 'judge',
+          caster: p,
+          priority: other(p),
+          passes: 0,
+          stack: [],
+          triggerCardId: '',
+          triggerCard: null,
+          eliminating: true,
+          prompt: `${PLAYER_NAMES[p]}达成十字连线，判定窗口开启`,
+        };
+        this.advanceWindow();
+        return;
+      }
+      this.finishJudgement(p);
       return;
     }
 
-    if (this.board.isFull()) {
-      this.winner = 'draw';
-      this.phase = 'over';
-      this.log.push({ text: '棋盘落满，平局', kind: 'win' });
-      return;
-    }
-
-    if (this.extraTurns[p] > 0) {
-      this.extraTurns[p]--;
-      this.log.push({ text: `${PLAYER_NAMES[p]}获得额外回合`, player: p, kind: 'info' });
-      this.beginTurn();
-      return;
-    }
-
-    this.turnsPlayed++;
-    this.round = Math.floor(this.turnsPlayed / 2) + 1;
-    this.current = other(p);
-    this.beginTurn();
+    this.continueAfterTurn(p);
   }
 
   private trimHand(p: Player): void {

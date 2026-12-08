@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Game, accelerationForRound, HAND_LIMIT } from '../src/game.ts';
 import { SIZE } from '../src/board.ts';
-import { makeCard } from '../src/cards.ts';
+import { makeCard, CARD_BY_ID } from '../src/cards.ts';
 
 // 加速：第 11/21/31/41 轮起 +1/+2/+3/+4
 assert.equal(accelerationForRound(1), 0);
@@ -12,8 +12,8 @@ assert.equal(accelerationForRound(21), 2);
 assert.equal(accelerationForRound(41), 4);
 assert.equal(accelerationForRound(99), 4);
 
-/** 找一个黑方先行的种子，方便测试。 */
-function freshGame(): Game {
+/** 找一个黑方先行的种子，保留原始手牌。 */
+function rawGame(): Game {
   for (let seed = 1; seed < 500; seed++) {
     const g = new Game(seed);
     g.start();
@@ -22,13 +22,23 @@ function freshGame(): Game {
   throw new Error('找不到合适的种子');
 }
 
+const isReaction = (c: { defId: string }): boolean => CARD_BY_ID[c.defId].timing === 'reaction';
+
+/** 默认把术牌从双方手牌里抽掉，避免普通用例意外触发响应窗口。 */
+function freshGame(): Game {
+  const g = rawGame();
+  g.hands[0] = g.hands[0].filter((c) => !isReaction(c));
+  g.hands[1] = g.hands[1].filter((c) => !isReaction(c));
+  return g;
+}
+
 function give(g: Game, id: string, times = 1): void {
   for (let i = 0; i < times; i++) g.hands[g.current].push(makeCard(id));
 }
 
 // 开局：进入出牌阶段，先手 3 张 / 后手 4 张
 {
-  const g = freshGame();
+  const g = rawGame();
   assert.equal(g.phase, 'play');
   assert.equal(g.hands[0].length, 3);
   assert.equal(g.hands[1].length, 4);
@@ -349,6 +359,10 @@ function give(g: Game, id: string, times = 1): void {
   let guard = 0;
   while (g.phase !== 'over' && guard < 8000) {
     guard++;
+    if (g.window) {
+      g.respond(null);
+      continue;
+    }
     if (g.phase === 'play') {
       g.endPlay();
       continue;
@@ -371,6 +385,92 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.board.size, SIZE);
   g.endPlay();
   assert.equal(g.stonesLeft, 1);
+}
+
+// 术牌窗口：白痴无效女巫
+{
+  const g = freshGame();
+  g.board.place(3, 3, 1);
+  g.hands[1] = [makeCard('idiot')];
+  give(g, 'witch');
+  const witch = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(witch).ok, true);
+  assert.equal(g.window?.kind, 'card');
+  assert.equal(g.window?.priority, 1);
+  const idiot = g.hands[1][0].uid;
+  assert.equal(g.respond(idiot).ok, true);
+  assert.equal(g.window, null, '双方都没有可继续响应的牌，窗口立即结算');
+  assert.equal(g.pending, null, '女巫被无效，不该进入选目标');
+  assert.equal(g.board.get(3, 3), 1, '棋子还在');
+}
+
+// 术牌窗口：摄梦人反制白痴并夺走它
+{
+  const g = freshGame();
+  g.board.place(3, 3, 1);
+  g.hands[0] = [makeCard('witch'), makeCard('dreamweaver')];
+  g.hands[1] = [makeCard('idiot')];
+  const witch = g.hands[0][0].uid;
+  g.playCard(witch);
+  const idiot = g.hands[1][0].uid;
+  g.respond(idiot);
+  const dream = g.hands[0][0].uid;
+  g.respond(dream);
+  assert.equal(g.window, null, '没有更多响应，窗口结算');
+  assert.ok(g.hands[0].some((c) => c.defId === 'idiot'), '夺来的白痴进入手牌');
+  assert.ok(g.pending, '女巫生效，进入选目标');
+}
+
+// 守卫抵消消除
+{
+  const g = freshGame();
+  g.board.place(3, 3, 1);
+  g.hands[1] = [makeCard('guard')];
+  give(g, 'witch');
+  const witch = g.hands[0][g.hands[0].length - 1].uid;
+  g.playCard(witch);
+  g.respond(g.hands[1][0].uid);
+  assert.equal(g.pending?.max, 0, '守卫让女巫无法选目标');
+  g.choose([]);
+  assert.equal(g.board.get(3, 3), 1, '棋子被保住');
+}
+
+// 判定窗口：猎人拆除十字连线，对局继续
+{
+  const g = freshGame();
+  for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
+  g.hands[1] = [makeCard('hunter')];
+  g.endPlay();
+  assert.equal(g.place(9, 0), true);
+  assert.equal(g.window?.kind, 'judge', '十字连线应开启判定窗口');
+  g.respond(g.hands[1][0].uid);
+  assert.equal(g.window, null);
+  assert.equal(g.winner, null, '线被拆掉，没有获胜');
+  assert.equal(g.board.hasWinLine(0), false);
+  assert.equal(g.phase, 'play', '对局继续');
+}
+
+// 判定窗口：没人能响应时，咒狐反杀
+{
+  const g = freshGame();
+  for (let x = 0; x < 9; x++) g.board.place(x, 0, 0);
+  g.hands[1] = [makeCard('foxSpirit')];
+  g.endPlay();
+  g.place(9, 0);
+  assert.equal(g.winner, 1, '败方持咒狐，改判败方胜');
+  assert.equal(g.phase, 'over');
+}
+
+// 预言家展示老流氓与咒狐：老流氓弃掉摸 2，咒狐进弃牌堆
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('oldRogue'), makeCard('foxSpirit'), makeCard('seer')];
+  give(g, 'seer');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.hands[1].some((c) => c.defId === 'oldRogue'), false, '老流氓被弃');
+  assert.equal(g.hands[1].some((c) => c.defId === 'foxSpirit'), false, '咒狐被弃');
+  assert.ok(g.discard.some((c) => c.defId === 'foxSpirit'));
 }
 
 console.log('game.test.ts 全部通过');

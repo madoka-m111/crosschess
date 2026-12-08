@@ -1,6 +1,6 @@
 /** 服务端与浏览器房主共用的对局快照格式。 */
 
-import type { Game, PendingKind, Phase } from './game.ts';
+import type { Game, PendingKind, Phase, WindowKind } from './game.ts';
 import type { Player } from './board.ts';
 import { CARD_BY_ID, cardName } from './cards.ts';
 
@@ -25,6 +25,13 @@ export interface HandCard {
   ok: boolean;
 }
 
+export interface WindowView {
+  kind: WindowKind;
+  prompt: string;
+  you: boolean;
+  options: { uid: number; n: string; c: Category }[];
+}
+
 export interface Snapshot {
   t: 'state';
   code: string;
@@ -47,6 +54,7 @@ export interface Snapshot {
   oppCount: number;
   oppConnected: boolean;
   pending: PendingView | null;
+  window: WindowView | null;
 }
 
 export function buildSnapshot(game: Game, side: Side, code: string, oppConnected: boolean): Snapshot {
@@ -67,6 +75,22 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
         cards:
           pd.player === side
             ? game.optionCards(pd.kind, pd.player).map((c) => ({
+                uid: c.uid,
+                n: cardName(c),
+                c: CARD_BY_ID[c.defId]?.category ?? 'shu',
+              }))
+            : [],
+      }
+    : null;
+  const w = game.window;
+  const windowView: WindowView | null = w
+    ? {
+        kind: w.kind,
+        prompt: w.prompt,
+        you: w.priority === side,
+        options:
+          w.priority === side
+            ? game.reactionCards(side, w.kind, w.eliminating).map((c) => ({
                 uid: c.uid,
                 n: cardName(c),
                 c: CARD_BY_ID[c.defId]?.category ?? 'shu',
@@ -101,5 +125,6 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
     oppCount: game.hands[side === 0 ? 1 : 0].length,
     oppConnected,
     pending,
+    window: windowView,
   };
 }

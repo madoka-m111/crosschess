@@ -46,6 +46,13 @@ async function main() {
 
   for (let move = 0; move < 40; move++) {
     if (state.phase === 'over') break;
+    if (state.window || gView.window) {
+      if (state.window?.you) host.send({ t: 'respond', uid: null });
+      else if (gView.window?.you) guest.send({ t: 'respond', uid: null });
+      state = await host.next();
+      gView = await guest.next();
+      continue;
+    }
     const mover = state.current === 0 ? host : guest;
     if (state.phase === 'play') {
       mover.send({ t: 'act', a: 'end' });

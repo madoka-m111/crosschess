@@ -218,6 +218,24 @@ wss.on('connection', (ws: WebSocket) => {
       return;
     }
 
+    if (msg.t === 'respond') {
+      const g = room.game;
+      const w = g.window;
+      if (!w) {
+        send(ws, { t: 'error', msg: '现在没有响应窗口' });
+        return;
+      }
+      if (client.side !== w.priority) {
+        send(ws, { t: 'error', msg: '还没轮到你响应' });
+        return;
+      }
+      const uid = msg.uid === null || msg.uid === undefined ? null : Number(msg.uid);
+      const res = g.respond(uid);
+      if (!res.ok) send(ws, { t: 'error', msg: res.msg ?? '响应无效' });
+      broadcast(room);
+      return;
+    }
+
     if (msg.t === 'choose') {
       const g = room.game;
       if (client.side !== g.current) {

@@ -34,6 +34,11 @@ app.innerHTML = `
         <span id="pending-count"></span>
         <button id="pending-confirm">确认</button>
       </div>
+      <div class="pendingbar" id="windowbar" hidden>
+        <span id="window-prompt"></span>
+        <div class="pending-list" id="window-list"></div>
+        <button id="window-pass">放弃响应</button>
+      </div>
       <div class="board-wrap">
         <canvas id="board" width="660" height="660"></canvas>
         <div class="banner" id="banner">
@@ -135,6 +140,10 @@ const el = {
   pendingList: document.querySelector<HTMLElement>('#pending-list')!,
   pendingCount: document.querySelector<HTMLElement>('#pending-count')!,
   pendingConfirm: document.querySelector<HTMLButtonElement>('#pending-confirm')!,
+  windowbar: document.querySelector<HTMLElement>('#windowbar')!,
+  windowPrompt: document.querySelector<HTMLElement>('#window-prompt')!,
+  windowList: document.querySelector<HTMLElement>('#window-list')!,
+  windowPass: document.querySelector<HTMLButtonElement>('#window-pass')!,
   toast: document.querySelector<HTMLElement>('#toast')!,
 };
 
@@ -352,8 +361,7 @@ function render(): void {
   el.btnEnd.hidden = !snap.canEnd;
 
   const pd = snap.pending;
-  if (pd && pd.you) {
-    el.pendingbar.hidden = false;
+  if (pd && pd.you) {    el.pendingbar.hidden = false;
     el.pendingPrompt.textContent = pd.prompt;
     el.pendingCount.textContent = `已选 ${selection.length}/${pd.max}`;
     if (pd.kind === 'enemyCards' || pd.kind === 'ownCards') {
@@ -370,6 +378,18 @@ function render(): void {
     el.pendingConfirm.disabled = selection.length < pd.min || selection.length > pd.max;
   } else {
     el.pendingbar.hidden = true;
+  }
+
+  const wv = snap.window;
+  if (wv && wv.you) {
+    el.windowbar.hidden = false;
+    el.windowPrompt.textContent = `${wv.prompt}，你可以响应`;
+    el.windowList.innerHTML =
+      wv.options
+        .map((c) => `<button class="card ${c.c}" data-resp="${c.uid}">${c.n}</button>`)
+        .join('') || '<span class="hint">手里没有能响应的术牌</span>';
+  } else {
+    el.windowbar.hidden = true;
   }
 
   el.restart.hidden = !(snap.phase === 'over' && snap.side === 0);
@@ -521,6 +541,13 @@ el.pendingConfirm.addEventListener('click', () => {
   if (selection.length < pd.min || selection.length > pd.max) return;
   room?.choose([...selection]);
 });
+
+el.windowList.addEventListener('click', (ev) => {
+  const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-resp]');
+  if (!btn) return;
+  room?.respond(Number(btn.dataset.resp));
+});
+el.windowPass.addEventListener('click', () => room?.respond(null));
 
 function copyText(text: string, okMsg: string): void {
   const fallback = (): void => {
