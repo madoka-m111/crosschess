@@ -74,6 +74,13 @@ async function main(): Promise<void> {
   const err = await guest.wait();
   assert.equal(err.t, 'error', '抢手应被拒绝');
 
+  // 房主结束出牌阶段，进入落子
+  host.send({ t: 'act', a: 'end' });
+  const hostPlay = await host.wait();
+  const guestPlay = await guest.wait();
+  assert.equal(hostPlay.phase, 'placing', '结束出牌后进入落子');
+  assert.equal(guestPlay.phase, 'placing');
+
   // 房主落子，双方都收到更新
   host.send({ t: 'place', x: 7, y: 7 });
   const hostState = await host.wait();
@@ -84,8 +91,12 @@ async function main(): Promise<void> {
   assert.equal(guestState.you.length, 4, '白方手牌 4 张');
   assert.equal(hostState.oppCount, 4, '黑方只拿到对手手牌数量');
   assert.equal(hostState.you.length, 3, '黑方手牌 3 张');
+  assert.equal(guestState.phase, 'play', '白方进入出牌阶段');
 
-  // 白方落子
+  // 白方结束出牌阶段后落子
+  guest.send({ t: 'act', a: 'end' });
+  await guest.wait();
+  await host.wait();
   guest.send({ t: 'place', x: 8, y: 8 });
   const g2 = await guest.wait();
   const h2 = await host.wait();

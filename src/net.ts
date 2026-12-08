@@ -18,6 +18,9 @@ export interface RoomClient {
   create(): void;
   join(code: string): void;
   place(x: number, y: number): void;
+  draw(): void;
+  endPlay(): void;
+  playCard(uid: number): void;
   restart(): void;
   close(): void;
 }
@@ -95,6 +98,18 @@ export class WsRoom implements RoomClient {
     this.send({ t: 'place', x, y });
   }
 
+  draw(): void {
+    this.send({ t: 'act', a: 'draw' });
+  }
+
+  endPlay(): void {
+    this.send({ t: 'act', a: 'end' });
+  }
+
+  playCard(uid: number): void {
+    this.send({ t: 'act', a: 'play', uid });
+  }
+
   restart(): void {
     this.send({ t: 'restart' });
   }
@@ -167,7 +182,9 @@ export class PeerRoom implements RoomClient {
       conn.on('open', () => this.handlers.onError(''));
       conn.on('data', (raw) => {
         const msg = typeof raw === 'string' ? safeParse(raw) : null;
-        if (msg && msg.t === 'state') this.handlers.onState(msg as unknown as Snapshot);
+        if (!msg) return;
+        if (msg.t === 'state') this.handlers.onState(msg as unknown as Snapshot);
+        else if (msg.t === 'error') this.handlers.onError(String(msg.msg ?? '操作失败'));
       });
       conn.on('close', () => this.handlers.onClose('房主已离开，房间关闭'));
     });
@@ -179,7 +196,29 @@ export class PeerRoom implements RoomClient {
     if (msg.t === 'place') {
       if (this.game.current !== 1) return;
       if (this.game.place(Number(msg.x), Number(msg.y))) this.push();
+      return;
     }
+    if (msg.t === 'act') {
+      if (this.game.current !== 1) {
+        this.sendToGuest({ t: 'error', msg: '还没轮到你' });
+        return;
+      }
+      const a = String(msg.a);
+      const res =
+        a === 'draw'
+          ? this.game.drawAction()
+          : a === 'end'
+            ? this.game.endPlay()
+            : a === 'play'
+              ? this.game.playCard(Number(msg.uid))
+              : { ok: false, msg: '未知操作' };
+      if (!res.ok) this.sendToGuest({ t: 'error', msg: res.msg ?? '操作失败' });
+      this.push();
+    }
+  }
+
+  private sendToGuest(data: unknown): void {
+    if (this.conn?.open) this.conn.send(JSON.stringify(data));
   }
 
   /** 房主：把最新快照发给自己和对手。 */
@@ -210,6 +249,41 @@ export class PeerRoom implements RoomClient {
     this.game = new Game();
     this.game.start();
     this.push();
+  }
+
+  private hostAction(fn: (g: Game) => { ok: boolean; msg?: string }): void {
+    if (!this.game) return;
+    if (this.game.current !== 0) {
+      this.handlers.onError('还没轮到你');
+      return;
+    }
+    const res = fn(this.game);
+    if (!res.ok) this.handlers.onError(res.msg ?? '操作失败');
+    this.push();
+  }
+
+  draw(): void {
+    if (!this.isHost) {
+      this.sendToGuest({ t: 'act', a: 'draw' });
+      return;
+    }
+    this.hostAction((g) => g.drawAction());
+  }
+
+  endPlay(): void {
+    if (!this.isHost) {
+      this.sendToGuest({ t: 'act', a: 'end' });
+      return;
+    }
+    this.hostAction((g) => g.endPlay());
+  }
+
+  playCard(uid: number): void {
+    if (!this.isHost) {
+      this.sendToGuest({ t: 'act', a: 'play', uid });
+      return;
+    }
+    this.hostAction((g) => g.playCard(uid));
   }
 
   close(): void {

@@ -1,9 +1,9 @@
-/** 对局状态机 v0.1：发牌、回合、落子、五连摸牌、加速、胜负。出牌与响应窗口在下一版接入。 */
+/** 对局状态机：发牌、出牌阶段、落子、五连摸牌、加速、胜负。 */
 
 import { Board, LineScorer, other, PLAYER_NAMES, type Coord, type Player } from './board.ts';
-import { CARDS, makeCard, cardName, type CardInstance } from './cards.ts';
+import { CARDS, CARD_BY_ID, makeCard, cardName, type CardInstance } from './cards.ts';
 
-export type Phase = 'turnStart' | 'placing' | 'over';
+export type Phase = 'turnStart' | 'play' | 'placing' | 'over';
 
 export interface LogEntry {
   text: string;
@@ -11,7 +11,26 @@ export interface LogEntry {
   kind?: 'info' | 'card' | 'win';
 }
 
+export interface PlayResult {
+  ok: boolean;
+  msg?: string;
+}
+
 export const HAND_LIMIT = 7;
+
+/** 已经实现效果的牌；其余牌暂时不能出，避免点了没反应。 */
+export const IMPLEMENTED = new Set<string>([
+  'werewolf',
+  'wolfKing',
+  'wolfWitch',
+  'cupid',
+  'nightmare',
+  'bloodMoon',
+  'prince',
+  'demonHunter',
+  'timeWolf',
+  'magician',
+]);
 
 /** 第 11/21/31/41 轮起，基础落子值 +1/+2/+3/+4。 */
 export function accelerationForRound(round: number): number {
@@ -39,14 +58,27 @@ export class Game {
   current: Player = 0;
   round = 1;
   turnsPlayed = 0;
-  stonesLeft = 0;
   phase: Phase = 'turnStart';
   winner: Player | 'draw' | null = null;
-  /** 最近一次落子，用于界面标记。 */
   lastPlacement: Coord | null = null;
   log: LogEntry[] = [];
-  /** 先手玩家（发牌 3 张的那位）。 */
   firstPlayer: Player = 0;
+
+  // 回合内状态
+  playBudget = 0;
+  playedAny = false;
+  turnNoCard = false;
+  turnOnlyTan = false;
+  extraPlacement = 0;
+  placeBonus = 0;
+  stonesLeft = 0;
+
+  // 跨回合状态的倒计时（按受影响方的回合开始递减）
+  noCardTurns: [number, number] = [0, 0];
+  onlyTanTurns: [number, number] = [0, 0];
+  cupidTurns: [number, number] = [0, 0];
+  wolfWitchTurns: [number, number] = [0, 0];
+  extraTurns: [number, number] = [0, 0];
 
   private rng: () => number = Math.random;
 
@@ -67,9 +99,13 @@ export class Game {
     this.winner = null;
     this.turnsPlayed = 0;
     this.round = 1;
+    this.noCardTurns = [0, 0];
+    this.onlyTanTurns = [0, 0];
+    this.cupidTurns = [0, 0];
+    this.wolfWitchTurns = [0, 0];
+    this.extraTurns = [0, 0];
     this.firstPlayer = this.rng() < 0.5 ? 0 : 1;
     this.current = this.firstPlayer;
-    // 先手 3 张，后手 4 张
     this.draw(this.firstPlayer, 3);
     this.draw(other(this.firstPlayer), 4);
     this.log.push({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 3 张 / 后手 4 张`, kind: 'info' });
@@ -85,7 +121,6 @@ export class Game {
 
   // ---------- 牌堆 ----------
 
-  /** 抽 n 张；牌堆空了把弃牌堆洗回。抽不到则提前停下并返回实际张数。 */
   draw(player: Player, n: number): number {
     let drawn = 0;
     for (let i = 0; i < n; i++) {
@@ -104,14 +139,6 @@ export class Game {
     return drawn;
   }
 
-  discardCard(player: Player, uid: number): boolean {
-    const i = this.hands[player].findIndex((c) => c.uid === uid);
-    if (i < 0) return false;
-    const [card] = this.hands[player].splice(i, 1);
-    this.discard.push(card);
-    return true;
-  }
-
   // ---------- 回合 ----------
 
   basePlacement(): number {
@@ -120,27 +147,181 @@ export class Game {
 
   private beginTurn(): void {
     if (this.winner !== null) return;
+    const p = this.current;
+
+    this.turnNoCard = this.noCardTurns[p] > 0;
+    if (this.turnNoCard) this.noCardTurns[p]--;
+
+    this.turnOnlyTan = this.onlyTanTurns[p] > 0;
+    if (this.turnOnlyTan) this.onlyTanTurns[p]--;
+
+    const cupid = this.cupidTurns[p] > 0;
+    if (cupid) this.cupidTurns[p]--;
+
+    this.placeBonus = 0;
+    if (this.wolfWitchTurns[p] > 0) {
+      this.placeBonus = 2;
+      this.wolfWitchTurns[p]--;
+    }
+
+    this.playBudget = 1 + (cupid ? 1 : 0);
+    this.playedAny = false;
+    this.extraPlacement = 0;
+    this.stonesLeft = 0;
+    this.phase = 'play';
+
+    const notes: string[] = [];
+    if (this.turnNoCard) notes.push('禁用出牌');
+    if (this.turnOnlyTan) notes.push('只能出贪牌且不能摸牌');
+    if (cupid) notes.push('出牌数 +1');
+    if (this.placeBonus) notes.push(`额外落 ${this.placeBonus} 子`);
+    this.log.push({
+      text: `第 ${this.round} 轮 · ${PLAYER_NAMES[p]}回合${notes.length ? `（${notes.join('、')}）` : ''}`,
+      player: p,
+    });
+  }
+
+  /** 当前玩家能不能摸牌（血月使徒禁止摸牌）。 */
+  canDraw(): boolean {
+    return this.phase === 'play' && !this.playedAny && !this.turnOnlyTan;
+  }
+
+  /** 还没出牌时可以放弃出牌直接进入落子。 */
+  canEndPlay(): boolean {
+    return this.phase === 'play';
+  }
+
+  /** 某张手牌现在能不能出。 */
+  canPlay(uid: number): boolean {
+    if (this.phase !== 'play' || this.playBudget <= 0 || this.turnNoCard) return false;
+    const card = this.hands[this.current].find((c) => c.uid === uid);
+    if (!card) return false;
+    const def = CARD_BY_ID[card.defId];
+    if (!def || def.timing !== 'prePlace') return false;
+    if (this.turnOnlyTan && def.category !== 'tan') return false;
+    return IMPLEMENTED.has(def.id);
+  }
+
+  /** 回合开始二选一里的「摸一张」。 */
+  drawAction(): PlayResult {
+    if (!this.canDraw()) return { ok: false, msg: this.turnOnlyTan ? '本回合不能摸牌' : '现在不能摸牌' };
+    const got = this.draw(this.current, 1);
+    if (got === 0) return { ok: false, msg: '牌堆是空的' };
+    this.playBudget = 0;
+    this.playedAny = true;
+    this.enterPlacing();
+    return { ok: true };
+  }
+
+  endPlay(): PlayResult {
+    if (this.phase !== 'play') return { ok: false, msg: '现在不在出牌阶段' };
+    this.enterPlacing();
+    return { ok: true };
+  }
+
+  playCard(uid: number): PlayResult {
+    if (this.phase !== 'play') return { ok: false, msg: '现在不在出牌阶段' };
+    if (this.turnNoCard) return { ok: false, msg: '你本回合不能使用牌' };
+    if (this.playBudget <= 0) return { ok: false, msg: '本回合出牌次数已用完' };
+    const idx = this.hands[this.current].findIndex((c) => c.uid === uid);
+    if (idx < 0) return { ok: false, msg: '手牌里没有这张' };
+    const card = this.hands[this.current][idx];
+    const def = CARD_BY_ID[card.defId];
+    if (def.timing !== 'prePlace') return { ok: false, msg: '这张牌只能在响应时使用' };
+    if (this.turnOnlyTan && def.category !== 'tan') return { ok: false, msg: '本回合只能使用贪牌' };
+    if (!IMPLEMENTED.has(def.id)) return { ok: false, msg: '这张牌的效果还没实现' };
+
+    this.hands[this.current].splice(idx, 1);
+    this.log.push({ text: `打出 ${def.name}`, player: this.current, kind: 'card' });
+    const effect = this.applyCard(def.id, this.current);
+    this.discard.push(card);
+    if (!effect.ok) return effect;
+
+    this.playBudget--;
+    this.playedAny = true;
+    return { ok: true };
+  }
+
+  private applyCard(id: string, p: Player): PlayResult {
+    const o = other(p);
+    switch (id) {
+      case 'werewolf':
+        this.extraPlacement += 1;
+        return { ok: true };
+      case 'wolfKing':
+        this.extraPlacement += 4;
+        return { ok: true };
+      case 'wolfWitch':
+        this.wolfWitchTurns[p] = 3;
+        return { ok: true };
+      case 'cupid':
+        this.cupidTurns[p] = 2;
+        return { ok: true };
+      case 'nightmare':
+        this.noCardTurns[o] = 2;
+        return { ok: true };
+      case 'bloodMoon':
+        this.onlyTanTurns[0] = 2;
+        this.onlyTanTurns[1] = 2;
+        return { ok: true };
+      case 'prince':
+        this.extraTurns[p] += 1;
+        return { ok: true };
+      case 'demonHunter': {
+        const before = this.hands[o].length;
+        const tan = this.hands[o].filter((c) => CARD_BY_ID[c.defId].category === 'tan');
+        this.hands[o] = this.hands[o].filter((c) => CARD_BY_ID[c.defId].category !== 'tan');
+        this.discard.push(...tan);
+        if (tan.length === 0) {
+          const own = this.hands[p].filter((c) => CARD_BY_ID[c.defId].category === 'tan');
+          this.hands[p] = this.hands[p].filter((c) => CARD_BY_ID[c.defId].category !== 'tan');
+          this.discard.push(...own);
+          this.log.push({ text: `猎魔人：对方没有贪牌，自己弃掉 ${own.length} 张贪牌`, player: p, kind: 'card' });
+        } else {
+          this.log.push({ text: `猎魔人：对方弃掉 ${before - this.hands[o].length} 张贪牌`, player: p, kind: 'card' });
+        }
+        return { ok: true };
+      }
+      case 'timeWolf': {
+        const got = this.draw(p, 1);
+        this.playBudget += 2;
+        this.log.push({ text: `蚀时狼妃：摸 ${got} 张，本回合可再用 2 张牌`, player: p, kind: 'card' });
+        return { ok: true };
+      }
+      case 'magician': {
+        const mine = this.hands[p];
+        this.hands[p] = this.hands[o];
+        this.hands[o] = mine;
+        this.log.push({ text: '魔术师：交换双方手牌', player: p, kind: 'card' });
+        return { ok: true };
+      }
+      default:
+        return { ok: false, msg: '这张牌的效果还没实现' };
+    }
+  }
+
+  private enterPlacing(): void {
+    this.stonesLeft = this.basePlacement() + this.extraPlacement + this.placeBonus;
     this.phase = 'placing';
-    this.stonesLeft = this.basePlacement();
-    this.log.push({ text: `第 ${this.round} 轮 · ${PLAYER_NAMES[this.current]}回合，需落 ${this.stonesLeft} 子`, player: this.current });
+    this.log.push({
+      text: `${PLAYER_NAMES[this.current]}落子阶段，需落 ${this.stonesLeft} 子`,
+      player: this.current,
+    });
   }
 
   canPlace(x: number, y: number): boolean {
     return this.phase === 'placing' && this.stonesLeft > 0 && this.board.isEmpty(x, y);
   }
 
-  /** 落一子。落满本回合额度后自动结算。 */
   place(x: number, y: number): boolean {
     if (!this.canPlace(x, y)) return false;
     this.board.place(x, y, this.current);
     this.lastPlacement = { x, y };
     this.stonesLeft--;
-    this.log.push({ text: `落子 (${x + 1}, ${y + 1})`, player: this.current });
     if (this.stonesLeft === 0) this.settleTurn();
     return true;
   }
 
-  /** 本回合结算：五连摸牌 → 手牌调整 → 胜负/平局 → 换手。 */
   private settleTurn(): void {
     const p = this.current;
 
@@ -154,7 +335,6 @@ export class Game {
     this.trimHand(p);
 
     if (winLine) {
-      // TODO: 判定窗口（猎人/炸弹人/纯白之女/守卫/咒狐）
       this.winner = p;
       this.phase = 'over';
       this.log.push({ text: `${PLAYER_NAMES[p]}达成十字连线，获胜`, player: p, kind: 'win' });
@@ -165,6 +345,13 @@ export class Game {
       this.winner = 'draw';
       this.phase = 'over';
       this.log.push({ text: '棋盘落满，平局', kind: 'win' });
+      return;
+    }
+
+    if (this.extraTurns[p] > 0) {
+      this.extraTurns[p]--;
+      this.log.push({ text: `${PLAYER_NAMES[p]}获得额外回合`, player: p, kind: 'info' });
+      this.beginTurn();
       return;
     }
 
@@ -184,14 +371,6 @@ export class Game {
   }
 
   // ---------- 查询 ----------
-
-  hand(player: Player): CardInstance[] {
-    return this.hands[player];
-  }
-
-  placementPreview(): number {
-    return this.phase === 'placing' ? this.stonesLeft : 0;
-  }
 
   emptyCells(): Coord[] {
     return this.board.emptyCells();

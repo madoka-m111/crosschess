@@ -264,3 +264,31 @@ input:focus { outline: none; border-color: var(--gold); }
 }
 .lan-line[hidden] { display: none; }
 .lan-line:hover { color: var(--gold); }
+
+/* ---------- 出牌阶段 ---------- */
+
+.actionbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.actionbar[hidden] { display: none; }
+.actionbar .budget { color: var(--muted); font-size: 12px; }
+.actionbar .spacer { flex: 1; }
+
+button.card {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: #171310;
+  cursor: pointer;
+}
+button.card:hover:not(:disabled) { filter: brightness(1.25); transform: translateY(-1px); }
+button.card:disabled { opacity: 0.4; cursor: not-allowed; }

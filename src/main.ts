@@ -22,6 +22,12 @@ app.innerHTML = `
         <button id="restart" hidden>重开</button>
         <button id="leave">离开</button>
       </div>
+      <div class="actionbar" id="actionbar" hidden>
+        <span class="budget" id="budget"></span>
+        <span class="spacer"></span>
+        <button id="btn-draw">摸一张</button>
+        <button id="btn-end">进入落子</button>
+      </div>
       <div class="board-wrap">
         <canvas id="board" width="660" height="660"></canvas>
         <div class="banner" id="banner">
@@ -114,6 +120,10 @@ const el = {
   bannerTitle: document.querySelector<HTMLElement>('#banner-title')!,
   bannerSub: document.querySelector<HTMLElement>('#banner-sub')!,
   hint: document.querySelector<HTMLElement>('#hint')!,
+  actionbar: document.querySelector<HTMLElement>('#actionbar')!,
+  budget: document.querySelector<HTMLElement>('#budget')!,
+  btnDraw: document.querySelector<HTMLButtonElement>('#btn-draw')!,
+  btnEnd: document.querySelector<HTMLButtonElement>('#btn-end')!,
   toast: document.querySelector<HTMLElement>('#toast')!,
 };
 
@@ -274,18 +284,33 @@ function render(): void {
   el.countYou.textContent = `${snap.you.length} 张`;
   el.countOpp.textContent = `${snap.oppCount} 张`;
   el.handYou.innerHTML =
-    snap.you.map((c) => `<span class="card ${c.c}">${c.n}</span>`).join('') || '<span class="hint">空</span>';
+    snap.you
+      .map(
+        (c) =>
+          `<button class="card ${c.c}" data-uid="${c.uid}" ${c.ok ? '' : 'disabled'} title="${c.ok ? '点击打出' : '现在不能出'}">${c.n}</button>`,
+      )
+      .join('') || '<span class="hint">空</span>';
   el.handOpp.innerHTML = snap.oppConnected
     ? `<span class="hint">${snap.oppCount} 张 · 未公开</span>`
     : '<span class="hint">对手未连接</span>';
 
   const yours = snap.side === snap.current;
   el.turnDot.className = `turn-dot ${snap.current === 0 ? 'black' : 'white'}`;
-  el.who.textContent = snap.phase === 'over' ? '对局结束' : yours ? '你的回合' : '对手回合';
-  el.meta.textContent =
-    snap.phase === 'over'
-      ? `第 ${snap.round} 轮结束`
-      : `第 ${snap.round} 轮 · 待落 ${snap.stonesLeft} 子 · 基础 ${snap.base}`;
+  if (snap.phase === 'over') {
+    el.who.textContent = '对局结束';
+    el.meta.textContent = `第 ${snap.round} 轮结束`;
+  } else if (snap.phase === 'play') {
+    el.who.textContent = yours ? '你的出牌阶段' : '对手出牌中';
+    el.meta.textContent = `第 ${snap.round} 轮 · 本回合还可出 ${snap.playBudget} 张`;
+  } else {
+    el.who.textContent = yours ? '你的落子阶段' : '对手落子中';
+    el.meta.textContent = `第 ${snap.round} 轮 · 待落 ${snap.stonesLeft} 子 · 基础 ${snap.base}`;
+  }
+
+  el.actionbar.hidden = !(snap.phase === 'play' && yours && snap.oppConnected);
+  el.budget.textContent = `本回合可出 ${snap.playBudget} 张`;
+  el.btnDraw.hidden = !snap.canDraw;
+  el.btnEnd.hidden = !snap.canEnd;
 
   el.restart.hidden = !(snap.phase === 'over' && snap.side === 0);
   el.again.hidden = el.restart.hidden;
@@ -307,15 +332,19 @@ function render(): void {
     el.banner.classList.remove('show');
   }
 
-  el.hint.textContent = snap.oppConnected
-    ? myTurn()
-      ? TRANSPORT === 'peer'
-        ? '轮到你：点击交叉点落子（房主需保持页面打开）'
-        : '轮到你：点击交叉点落子'
-      : '等对手落子'
-    : TRANSPORT === 'peer'
+  el.hint.textContent = !snap.oppConnected
+    ? TRANSPORT === 'peer'
       ? '把链接发给朋友；直连房间需要房主一直开着页面'
-      : '把链接发给朋友，等他进房间';
+      : '把链接发给朋友，等他进房间'
+    : snap.phase === 'over'
+      ? ''
+      : snap.phase === 'play'
+        ? yours
+          ? '出牌阶段：点手牌出牌，或摸一张，也可以直接进入落子'
+          : '等对手出牌'
+        : myTurn()
+          ? '轮到你：点击交叉点落子'
+          : '等对手落子';
 }
 
 function boardPos(ev: MouseEvent): { x: number; y: number } | null {
@@ -393,6 +422,14 @@ document.querySelector('#leave')!.addEventListener('click', () => {
 });
 el.restart.addEventListener('click', () => room?.restart());
 el.again.addEventListener('click', () => room?.restart());
+
+el.handYou.addEventListener('click', (ev) => {
+  const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-uid]');
+  if (!btn || btn.disabled) return;
+  room?.playCard(Number(btn.dataset.uid));
+});
+el.btnDraw.addEventListener('click', () => room?.draw());
+el.btnEnd.addEventListener('click', () => room?.endPlay());
 
 function copyText(text: string, okMsg: string): void {
   const fallback = (): void => {

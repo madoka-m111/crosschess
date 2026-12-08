@@ -46,18 +46,45 @@ async function main() {
 
   for (let move = 0; move < 40; move++) {
     if (state.phase === 'over') break;
+    const mover = state.current === 0 ? host : guest;
+    if (state.phase === 'play') {
+      mover.send({ t: 'act', a: 'end' });
+      state = await host.next();
+      gView = await guest.next();
+      if (state.phase === 'over') break;
+      continue;
+    }
     const empties: number[] = [];
     state.board.forEach((c: number | null, i: number) => {
       if (c === null) empties.push(i);
     });
     if (!empties.length) break;
     const idx = empties[Math.floor(rnd() * empties.length)];
-    const mover = state.current === 0 ? host : guest;
     mover.send({ t: 'place', x: idx % 15, y: Math.floor(idx / 15) });
     state = await host.next();
     gView = await guest.next();
     if (state.phase === 'over') break;
     await sleep(5);
+  }
+
+  // 让最终停在被截图一方的出牌阶段（客人执白，所以把黑方这一回合走完）
+  while (state.current === 0 && state.phase !== 'over') {
+    if (state.phase === 'play') {
+      host.send({ t: 'act', a: 'end' });
+      state = await host.next();
+      gView = await guest.next();
+      continue;
+    }
+    if (state.phase !== 'placing') break;
+    const empties: number[] = [];
+    state.board.forEach((c: number | null, i: number) => {
+      if (c === null) empties.push(i);
+    });
+    if (!empties.length) break;
+    const idx = empties[Math.floor(rnd() * empties.length)];
+    host.send({ t: 'place', x: idx % 15, y: Math.floor(idx / 15) });
+    state = await host.next();
+    gView = await guest.next();
   }
 
   console.log(`ROOM=${state.code}`);

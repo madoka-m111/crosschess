@@ -198,6 +198,26 @@ wss.on('connection', (ws: WebSocket) => {
       return;
     }
 
+    if (msg.t === 'act') {
+      const g = room.game;
+      if (client.side !== g.current) {
+        send(ws, { t: 'error', msg: '还没轮到你' });
+        return;
+      }
+      const a = String(msg.a);
+      const res =
+        a === 'draw'
+          ? g.drawAction()
+          : a === 'end'
+            ? g.endPlay()
+            : a === 'play'
+              ? g.playCard(Number(msg.uid))
+              : { ok: false, msg: '未知操作' };
+      if (!res.ok) send(ws, { t: 'error', msg: res.msg ?? '操作失败' });
+      broadcast(room);
+      return;
+    }
+
     if (msg.t === 'place') {
       const g = room.game;
       if (client.side !== g.current) {
