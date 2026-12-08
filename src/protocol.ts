@@ -80,7 +80,10 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
         stones: pd.player === side ? game.optionCoords(pd.kind, pd.player) : [],
         cards:
           pd.player === side
-            ? game.optionCards(pd.kind, pd.player).map((c) => ({
+            ? game
+                .optionCards(pd.kind, pd.player)
+                .filter((c) => !(pd.exclude ?? []).includes(c.uid))
+                .map((c) => ({
                 uid: c.uid,
                 id: pd.hidden ? '' : c.defId,
                 n: pd.hidden ? '?' : cardName(c),

@@ -30,6 +30,8 @@ export interface Pending {
   data: Record<string, unknown>;
   /** 选项是否隐藏牌面（盗贼、奇迹商人这类盲选）。 */
   hidden?: boolean;
+  /** 不允许选的 uid（例如乌鸦弃牌时不能弃掉要打出的那张）。 */
+  exclude?: number[];
 }
 
 export type WindowKind = 'card' | 'judge';
@@ -166,9 +168,9 @@ export class Game {
     this.pending = null;
     this.firstPlayer = this.rng() < 0.5 ? 0 : 1;
     this.current = this.firstPlayer;
-    this.draw(this.firstPlayer, 3);
-    this.draw(other(this.firstPlayer), 4);
-    this.log.push({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 3 张 / 后手 4 张`, kind: 'info' });
+    this.draw(this.firstPlayer, 4);
+    this.draw(other(this.firstPlayer), 6);
+    this.log.push({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 4 张 / 后手 6 张`, kind: 'info' });
     this.beginTurn();
   }
 
@@ -413,6 +415,8 @@ export class Game {
   reactionCards(player: Player): CardInstance[] {
     const w = this.window;
     if (!w) return [];
+    // 被乌鸦征税且只剩一张牌时，无法使用任何牌
+    if (this.crowTax[player] > 0 && this.hands[player].length <= 1) return [];
     const ids = this.reactionIds(w.kind, w.eliminating);
     const top = w.stack[w.stack.length - 1];
     const topIsShu = top ? CARD_BY_ID[top.cardId]?.category === 'shu' : false;
@@ -444,9 +448,10 @@ export class Game {
     }
   }
 
-  respond(uid: number | null): PlayResult {
+  respond(uid: number | null, skipCrow = false): PlayResult {
     const w = this.window;
     if (!w) return { ok: false, msg: '现在没有响应窗口' };
+    if (this.pending && !skipCrow) return { ok: false, msg: '请先完成当前选择' };
     if (uid === null) {
       w.passes++;
       w.priority = other(w.priority);
@@ -455,8 +460,30 @@ export class Game {
     }
     const card = this.hands[w.priority].find((c) => c.uid === uid);
     if (!card) return { ok: false, msg: '手牌里没有这张' };
-    const allowed = this.reactionCards(w.priority).some((c) => c.uid === uid);
+    const allowed = skipCrow
+      ? this.reactionIds(w.kind, w.eliminating).includes(card.defId)
+      : this.reactionCards(w.priority).some((c) => c.uid === uid);
     if (!allowed) return { ok: false, msg: '这张牌现在不能用' };
+
+    // 乌鸦：术牌也算“使用牌”，响应前同样要先弃一张
+    if (!skipCrow && this.crowTax[w.priority] > 0) {
+      if (this.hands[w.priority].length <= 1) {
+        return { ok: false, msg: '乌鸦：必须先弃一张，但手里只剩这张，无法响应' };
+      }
+      this.pending = {
+        player: w.priority,
+        kind: 'ownCards',
+        prompt: '乌鸦：先弃一张牌，再打出这张术牌',
+        min: 1,
+        max: 1,
+        effect: 'crow-respond',
+        stage: 1,
+        data: { uid },
+        exclude: [uid],
+      };
+      return { ok: true };
+    }
+
     const i = this.hands[w.priority].findIndex((c) => c.uid === uid);
     this.hands[w.priority].splice(i, 1);
     this.log.push({ text: `${PLAYER_NAMES[w.priority]}响应打出 ${cardName(card)}`, player: w.priority, kind: 'card' });
@@ -827,6 +854,16 @@ export class Game {
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
         this.log.push({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.playCard(Number(pd.data.uid), true);
+      }
+      case 'crow-respond': {
+        const chosen = sel[0];
+        const i = this.hands[p].findIndex((c) => c.uid === chosen);
+        if (i < 0) return { ok: false, msg: '手牌里没有这张' };
+        const [card] = this.hands[p].splice(i, 1);
+        this.discard.push(card);
+        this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
+        this.log.push({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        return this.respond(Number(pd.data.uid), true);
       }
       case 'judge-hunter': {
         const caster = other(p);

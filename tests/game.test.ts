@@ -46,9 +46,9 @@ function give(g: Game, id: string, times = 1): void {
 {
   const g = rawGame();
   assert.equal(g.phase, 'play');
-  assert.equal(g.hands[0].length, 3);
-  assert.equal(g.hands[1].length, 4);
-  assert.equal(g.deck.length, 63);
+  assert.equal(g.hands[0].length, 4);
+  assert.equal(g.hands[1].length, 6);
+  assert.equal(g.deck.length, 60);
   assert.equal(g.playBudget, 1);
   assert.equal(g.canDraw(), true);
   assert.equal(g.canEndPlay(), false, '开局必须先出牌或摸牌');
@@ -586,6 +586,35 @@ function give(g: Game, id: string, times = 1): void {
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   g.playCard(uid);
   assert.equal(g.pending?.hidden, true);
+}
+
+// 乌鸦的弃牌税也管术牌：响应前同样要先弃一张
+{
+  const g = freshGame();
+  give(g, 'crow');
+  const crow = g.hands[0][g.hands[0].length - 1].uid;
+  assert.equal(g.playCard(crow).ok, true);
+  toPlacing(g);
+  g.place(0, 0);
+
+  // 白方摸牌后落子，把回合交回黑方
+  toPlacing(g);
+  g.place(1, 1);
+  assert.equal(g.current, 0);
+
+  give(g, 'witch');
+  const witch = g.hands[0][g.hands[0].length - 1].uid;
+  g.hands[1] = [makeCard('idiot'), makeCard('werewolf')];
+  assert.equal(g.playCard(witch).ok, true);
+  assert.equal(g.window?.priority, 1, '白方获得响应权');
+
+  const idiot = g.hands[1][0].uid;
+  assert.equal(g.respond(idiot).ok, true);
+  assert.equal(g.pending?.effect, 'crow-respond', '响应前要先弃牌');
+  assert.equal(g.choose([g.hands[1][1].uid]).ok, true);
+  assert.equal(g.crowTax[1], 1, '弃一张后税减一');
+  assert.equal(g.hands[1].length, 0, '弃掉狼人，白痴作为响应打出');
+  assert.equal(g.window, null, '响应结算完毕');
 }
 
 console.log('game.test.ts 全部通过');

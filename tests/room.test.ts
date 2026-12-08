@@ -107,8 +107,8 @@ async function main(): Promise<void> {
   // 手牌只暴露张数（平民自动弃 2 摸 3 会让张数有浮动）
   const starterView = starterSide === 0 ? a1 : a2;
   const secondView = starterSide === 0 ? a2 : a1;
-  assert.ok(starterView.you.length >= 3, '先手至少 3 张');
-  assert.ok(secondView.you.length >= 3, '后手至少 3 张');
+  assert.ok(starterView.you.length >= 4, '先手至少 4 张');
+  assert.ok(secondView.you.length >= 4, '后手至少 4 张');
   assert.equal(starterView.oppCount, secondView.you.length, '只拿得到对手张数');
   assert.equal(secondView.oppCount, starterView.you.length);
 

@@ -450,7 +450,9 @@ function render(): void {
     ? `<span class="player-name">${sideName(snap.side === 0 ? 1 : 0)}</span><span class="meta">${snap.oppCount} 张 · 未公开</span>`
     : '<span class="meta">对手未连接</span>';
 
-  const respondable = new Set(snap.window && snap.window.you ? snap.window.options.map((o) => o.uid) : []);
+  const respondable = new Set(
+    snap.window && snap.window.you && !snap.pending ? snap.window.options.map((o) => o.uid) : [],
+  );
   el.handStrip.innerHTML = snap.you.length
     ? snap.you.map((c) => cardTile(c, respondable.has(c.uid))).join('')
     : '<span class="hint">手牌是空的</span>';
@@ -509,7 +511,7 @@ function render(): void {
   }
 
   const wv = snap.window;
-  if (wv && wv.you) {
+  if (wv && wv.you && !snap.pending) {
     el.windowbar.hidden = false;
     el.windowPrompt.textContent = `${wv.prompt}，你可以响应`;
     el.windowList.innerHTML =
@@ -687,6 +689,11 @@ el.handStrip.addEventListener('click', (ev) => {
   const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-uid]');
   if (!btn || !snap) return;
   const uid = Number(btn.dataset.uid);
+
+  if (snap.pending) {
+    showToast('请先在下方完成选择');
+    return;
+  }
 
   if (snap.window && snap.window.you) {
     if (snap.window.options.some((o) => o.uid === uid)) {
