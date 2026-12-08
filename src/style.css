@@ -370,3 +370,66 @@ button.card.back {
 .tip-hint { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
 
 .opp-info { display: flex; justify-content: space-between; align-items: center; }
+
+/* ---------- 规则 / 图鉴 ---------- */
+
+.lobby-links { display: flex; gap: 10px; margin-top: 14px; }
+.lobby-links button { flex: 1; }
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(6, 5, 3, 0.78);
+}
+.modal[hidden] { display: none; }
+
+.modal-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, 100%);
+  max-height: 88vh;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.modal-head h3 { margin: 0; font-size: 16px; letter-spacing: 2px; color: var(--gold); }
+.modal-body { overflow: auto; padding: 18px; }
+
+.rule-block { margin-bottom: 18px; }
+.rule-block h4 { margin: 0 0 8px; font-size: 14px; color: var(--gold); }
+.rule-block ul { margin: 0; padding-left: 20px; color: #d6c8b4; font-size: 13px; line-height: 1.8; }
+
+.codex-group { margin-bottom: 22px; }
+.codex-title { margin: 0 0 10px; font-size: 14px; letter-spacing: 1px; }
+.codex-title.shu { color: var(--shu); }
+.codex-title.yi { color: var(--yi); }
+.codex-title.tan { color: var(--tan); }
+.codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.codex-card {
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.codex-card img { flex: 0 0 auto; width: 72px; height: 101px; border-radius: 6px; }
+.codex-body { min-width: 0; }
+.codex-head { display: flex; align-items: baseline; gap: 6px; }
+.codex-head b { font-size: 13px; }
+.codex-count { margin-left: auto; font-size: 11px; color: var(--muted); }
+.codex-body p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #c8b8a2; }

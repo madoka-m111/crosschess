@@ -490,7 +490,8 @@ export class Game {
         this.log.push({ text: `恶灵骑士：${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}被反弹`, player: it.player, kind: 'card' });
       } else if (it.cardId === 'guard') {
         protectedPlayers.push(it.player);
-        this.log.push({ text: '守卫：自己的棋子不会被这次消除波及', player: it.player, kind: 'card' });
+        const got = this.draw(it.player, 1);
+        this.log.push({ text: `守卫：自己的棋子不会被这次消除波及，摸 ${got} 张`, player: it.player, kind: 'card' });
       }
     }
 
@@ -541,7 +542,8 @@ export class Game {
       }
       if (it.cardId === 'guard') {
         protectedPlayers.push(it.player);
-        this.log.push({ text: '守卫：保护自己的棋子', player: it.player, kind: 'card' });
+        const got = this.draw(it.player, 1);
+        this.log.push({ text: `守卫：保护自己的棋子，摸 ${got} 张`, player: it.player, kind: 'card' });
         continue;
       }
       if (it.cardId === 'hunter') queue.push({ kind: 'hunter', player: it.player });

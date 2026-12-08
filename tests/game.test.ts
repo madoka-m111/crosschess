@@ -458,7 +458,9 @@ function give(g: Game, id: string, times = 1): void {
   give(g, 'witch');
   const witch = g.hands[0][g.hands[0].length - 1].uid;
   g.playCard(witch);
+  const beforeGuard = g.hands[1].length;
   g.respond(g.hands[1][0].uid);
+  assert.ok(g.hands[1].length >= beforeGuard, '守卫摸 1 张（可能触发平民再调整）');
   assert.equal(g.pending?.max, 2, '守卫不再取消整次消除');
   g.choose([3 * 16 + 3]);
   assert.equal(g.board.get(3, 3), 1, '棋子被保住');

@@ -3,6 +3,7 @@ import { SIZE } from './board.ts';
 import { CARD_BY_ID, CATEGORY_NAMES } from './cards.ts';
 import type { HandCard, Side, Snapshot } from './protocol.ts';
 import { createRoomClient, type RoomClient } from './net.ts';
+import { renderCardsHtml, renderRulesHtml } from './guide.ts';
 
 const TRANSPORT = (import.meta.env.VITE_TRANSPORT as string | undefined) ?? 'ws';
 
@@ -20,6 +21,8 @@ app.innerHTML = `
         <span class="meta" id="meta"></span>
         <span class="spacer"></span>
         <span class="room-badge" id="room-badge" hidden></span>
+        <button id="hud-rules">规则</button>
+        <button id="hud-cards">图鉴</button>
         <button id="restart" hidden>重开</button>
         <button id="leave">离开</button>
       </div>
@@ -101,7 +104,20 @@ app.innerHTML = `
         <input id="code-input" maxlength="4" placeholder="房间码" autocomplete="off" />
         <button id="join">加入</button>
       </div>
+      <div class="lobby-links">
+        <button id="lobby-rules">查看规则</button>
+        <button id="lobby-cards">查看图鉴</button>
+      </div>
       <p class="err" id="lobby-err"></p>
+    </div>
+  </div>
+  <div class="modal" id="modal" hidden>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3 id="modal-title"></h3>
+        <button id="modal-close">关闭</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
     </div>
   </div>
   <div class="toast" id="toast"></div>
@@ -135,6 +151,9 @@ const el = {
   tipCat: document.querySelector<HTMLElement>('#tip-cat')!,
   tipText: document.querySelector<HTMLElement>('#tip-text')!,
   oppInfo: document.querySelector<HTMLElement>('#opp-info')!,
+  modal: document.querySelector<HTMLElement>('#modal')!,
+  modalTitle: document.querySelector<HTMLElement>('#modal-title')!,
+  modalBody: document.querySelector<HTMLElement>('#modal-body')!,
   countOpp: document.querySelector<HTMLElement>('#count-opp')!,
   log: document.querySelector<HTMLElement>('#log')!,
   banner: document.querySelector<HTMLElement>('#banner')!,
@@ -672,6 +691,37 @@ fetch('/api/lan')
   .catch(() => {});
 
 setupCanvas();
+
+// ---------- 规则 / 图鉴 ----------
+
+function openGuide(kind: 'rules' | 'cards'): void {
+  el.modalTitle.textContent = kind === 'rules' ? '规则说明' : '卡牌图鉴';
+  el.modalBody.innerHTML = kind === 'rules' ? renderRulesHtml() : renderCardsHtml();
+  el.modal.hidden = false;
+  el.modalBody.scrollTop = 0;
+}
+
+function closeGuide(): void {
+  el.modal.hidden = true;
+}
+
+document.querySelector('#lobby-rules')!.addEventListener('click', () => openGuide('rules'));
+document.querySelector('#lobby-cards')!.addEventListener('click', () => openGuide('cards'));
+document.querySelector('#hud-rules')!.addEventListener('click', () => openGuide('rules'));
+document.querySelector('#hud-cards')!.addEventListener('click', () => openGuide('cards'));
+document.querySelector('#modal-close')!.addEventListener('click', closeGuide);
+el.modal.addEventListener('click', (ev) => {
+  if (ev.target === el.modal) closeGuide();
+});
+window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && !el.modal.hidden) closeGuide();
+});
+
+const guideParam = new URLSearchParams(location.search).get('guide');
+if (guideParam === 'rules' || guideParam === 'cards') {
+  el.lobby.classList.add('hidden');
+  openGuide(guideParam);
+}
 const params = new URLSearchParams(location.search);
 const roomParam = params.get('room');
 if (roomParam) {
