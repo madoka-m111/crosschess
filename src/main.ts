@@ -67,30 +67,32 @@ app.innerHTML = `
         </div>
         <div class="hand-strip" id="hand-strip"></div>
       </div>
-      <div class="panel">
-        <h3>对局记录</h3>
-        <div class="log" id="log"></div>
-      </div>
     </aside>
     <main>
-      <div class="board-wrap">
-        <canvas id="board" width="660" height="660"></canvas>
-        <div class="banner" id="banner">
-          <div>
-            <h2 id="banner-title"></h2>
-            <p id="banner-sub"></p>
-            <button id="again" hidden>再来一局</button>
+      <div class="board-col">
+        <div class="board-wrap">
+          <canvas id="board" width="660" height="660"></canvas>
+          <div class="banner" id="banner">
+            <div>
+              <h2 id="banner-title"></h2>
+              <p id="banner-sub"></p>
+              <button id="again" hidden>再来一局</button>
+            </div>
+          </div>
+          <div class="waiting" id="waiting" hidden>
+            <div>
+              <p>把链接发给朋友，等他进房间</p>
+              <div class="link-box" id="waiting-link"></div>
+              <button id="copy-waiting">复制链接</button>
+            </div>
           </div>
         </div>
-        <div class="waiting" id="waiting" hidden>
-          <div>
-            <p>把链接发给朋友，等他进房间</p>
-            <div class="link-box" id="waiting-link"></div>
-            <button id="copy-waiting">复制链接</button>
-          </div>
-        </div>
+        <p class="hint" id="hint">点击交叉点落子</p>
       </div>
-      <p class="hint" id="hint">点击交叉点落子</p>
+      <aside class="panel log-col">
+        <h3>对局记录</h3>
+        <div class="log" id="log"></div>
+      </aside>
     </main>
   </div>
 

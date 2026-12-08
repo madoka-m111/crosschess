@@ -27,11 +27,23 @@ body {
 
 .shell {
   display: grid;
-  grid-template-columns: 360px minmax(0, 780px);
+  grid-template-columns: 360px minmax(0, 1fr);
   gap: 20px;
   width: 100%;
-  max-width: 1220px;
+  max-width: 1320px;
   align-items: start;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  main { grid-template-columns: 1fr; }
+  .log-col { max-height: 320px; }
 }
 
 @media (max-width: 900px) {
@@ -482,3 +494,25 @@ button.card.back {
 .card-detail-body .cat.yi { color: var(--yi); }
 .card-detail-body .cat.tan { color: var(--tan); }
 .card-detail-body p { margin: 0; font-size: 14px; line-height: 1.8; color: #d6c8b4; }
+
+/* ---------- 棋盘右侧的记录栏 ---------- */
+
+.board-col { min-width: 0; }
+
+.log-col {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 20px;
+  max-height: calc(100vh - 40px);
+  min-height: 280px;
+}
+.log-col .log {
+  flex: 1;
+  height: auto;
+  min-height: 220px;
+}
+
+@media (max-height: 720px) {
+  .log-col { position: static; max-height: none; }
+}
