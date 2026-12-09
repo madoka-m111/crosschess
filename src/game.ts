@@ -68,6 +68,22 @@ export const HAND_LIMIT = 7;
 /** 会消除棋子的主动牌，决定守卫能不能响应。 */
 const ELIMINATING = new Set(['witch', 'whiteWolfKing']);
 
+/** 这些牌把对方作为目标，可以被「恶灵骑士」反弹；狼王、狼人这类对自己生效的牌不行。 */
+const TARGETS_OPPONENT = new Set([
+  'seer',
+  'witch',
+  'knight',
+  'demonHunter',
+  'miracleMerchant',
+  'thief',
+  'nightmare',
+  'wolfBeauty',
+  'wildChild',
+  'secretAdmirer',
+  'crow',
+  'whiteWolfKing',
+]);
+
 export function accelerationForRound(round: number): number {
   let bonus = 0;
   for (const pivot of [11, 21, 31, 41]) if (round >= pivot) bonus++;
@@ -426,9 +442,17 @@ export class Game {
     const ids = this.reactionIds(w.kind, w.eliminating);
     const top = w.stack[w.stack.length - 1];
     const topIsShu = top ? CARD_BY_ID[top.cardId]?.category === 'shu' : false;
+    // 恶灵骑士只对「对方以你为目标的非术牌」生效
+    const canReflect = !!(
+      top &&
+      top.player !== player &&
+      !topIsShu &&
+      TARGETS_OPPONENT.has(top.cardId)
+    );
     return this.hands[player].filter((c) => {
       // 摄梦人只能反制术牌，不能直接冲着义牌/贪牌用
       if (c.defId === 'dreamweaver') return topIsShu && w.stack.length > 1;
+      if (c.defId === 'undeadKnight') return canReflect;
       return ids.includes(c.defId);
     });
   }

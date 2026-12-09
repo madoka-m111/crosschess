@@ -1,5 +1,5 @@
 import './style.css';
-import { SIZE } from './board.ts';
+import { PLAYER_NAMES, SIZE } from './board.ts';
 import { CARDS, CARD_BY_ID, CATEGORY_NAMES } from './cards.ts';
 import type { HandCard, Side, Snapshot } from './protocol.ts';
 import { createRoomClient, type RoomClient } from './net.ts';
@@ -664,7 +664,7 @@ function render(): void {
   const newest = snap.log[snap.log.length - 1];
   const key = newest ? `${snap.log.length}|${newest.text}` : '';
   if (isMobileView() && newest && key !== lastLogKey && lastLogKey && snap.code === lastRoomCode) {
-    showTopBanner(newest.text);
+    showTopBanner(newest.player !== undefined ? `${PLAYER_NAMES[newest.player]} · ${newest.text}` : newest.text);
   }
   lastLogKey = key;
   lastRoomCode = snap.code;

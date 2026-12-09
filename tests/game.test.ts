@@ -629,5 +629,18 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(snap.log[19].text, 'r60');
 }
 
+// 恶灵骑士只能反弹“以对方为目标”的非术牌：对自己用的狼王不能被反弹
+{
+  const g = freshGame();
+  g.hands[0] = [makeCard('wolfKing')];
+  g.hands[1] = [makeCard('undeadKnight')];
+  const wk = g.hands[0][0].uid;
+  assert.equal(g.playCard(wk).ok, true);
+  assert.equal(g.window, null, '狼王是对自己用的，不触发反弹');
+  g.endPlay();
+  assert.equal(g.stonesLeft, 5, '狼王正常生效');
+  assert.equal(g.hands[1].some((c) => c.defId === 'undeadKnight'), true, '恶灵骑士没用掉');
+}
+
 console.log('game.test.ts 全部通过');
 
