@@ -699,6 +699,8 @@ function give(g: Game, id: string, times = 1): void {
     false,
     '达成方不能反用纯白之女',
   );
+  const casterWl = g.hands[0][0].uid;
+  assert.equal(g.respond(casterWl).ok, false, '达成方用纯白之女会被拒绝');
   g.respond(null);
   for (let x = 0; x < 10; x++) assert.equal(g.board.get(x, 0), 1, '本回合的 10 颗子全部易主');
   assert.notEqual(g.phase, 'over', '连线被化解，对局继续');
