@@ -142,6 +142,11 @@ export class Board {
   hasWinLine(p: Player): boolean {
     return this.runsOf(p, WIN_LINE).length > 0;
   }
+
+  /** 当前所有达到十字连线长度的连续段。 */
+  winRuns(p: Player): Run[] {
+    return this.runsOf(p, WIN_LINE);
+  }
 }
 
 export function isSubset(inner: Run, outer: Run): boolean {

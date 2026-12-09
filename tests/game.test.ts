@@ -435,10 +435,14 @@ function give(g: Game, id: string, times = 1): void {
     if (!empties.length) break;
     const pick = empties[Math.floor(Math.random() * empties.length)];
     assert.equal(g.place(pick.x, pick.y), true);
-    while (g.pending && g.pending.effect === 'trim-hand') {
-      const pd = g.pending;
-      g.choose(g.hands[pd.player].slice(0, pd.max).map((c) => c.uid));
-    }
+    const clearTrim = (): void => {
+      let pd = g.pending;
+      while (pd && pd.effect === 'trim-hand') {
+        g.choose(g.hands[pd.player].slice(0, pd.max).map((c) => c.uid));
+        pd = g.pending;
+      }
+    };
+    clearTrim();
     assert.ok(g.hands[0].length <= 12, '回合中手牌可能临时超上限');
     assert.ok(g.hands[1].length <= 12);
   }
@@ -676,6 +680,39 @@ function give(g: Game, id: string, times = 1): void {
   g.endPlay();
   assert.equal(g.stonesLeft, 5, '狼王正常生效');
   assert.equal(g.hands[1].some((c) => c.defId === 'undeadKnight'), true, '恶灵骑士没用掉');
+}
+
+// 纯白之女：把对方本回合落下的所有子变成自己的，且达成方不能反用
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 10;
+  g.hands[1] = [makeCard('whiteLady')];
+  g.hands[0] = [makeCard('whiteLady')];
+  for (let x = 0; x < 10; x++) assert.equal(g.place(x, 0), true);
+  assert.ok(g.window, '达成十连后开判定窗口');
+  const wl = g.hands[1][0].uid;
+  assert.equal(g.respond(wl).ok, true);
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'whiteLady'),
+    false,
+    '达成方不能反用纯白之女',
+  );
+  g.respond(null);
+  for (let x = 0; x < 10; x++) assert.equal(g.board.get(x, 0), 1, '本回合的 10 颗子全部易主');
+  assert.notEqual(g.phase, 'over', '连线被化解，对局继续');
+}
+
+// 旧连线不会每回合重复触发判定窗口
+{
+  const g = freshGame();
+  for (let x = 0; x < 10; x++) g.board.place(x, 0, 0);
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 1;
+  g.place(0, 5);
+  assert.equal(g.window, null, '本回合没连成十连，不触发判定');
 }
 
 console.log('game.test.ts 全部通过');

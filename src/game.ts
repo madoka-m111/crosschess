@@ -1,6 +1,6 @@
 /** 对局状态机：出牌阶段、选目标、落子、五连摸牌、加速、胜负。 */
 
-import { Board, LineScorer, other, PLAYER_NAMES, type Coord, type Player } from './board.ts';
+import { Board, LineScorer, other, PLAYER_NAMES, keyOf, type Coord, type Player } from './board.ts';
 import { CARDS, CARD_BY_ID, makeCard, cardName, type CardInstance } from './cards.ts';
 
 export type Phase = 'turnStart' | 'play' | 'placing' | 'window' | 'over';
@@ -456,6 +456,8 @@ export class Game {
       // 摄梦人只能反制术牌，不能直接冲着义牌/贪牌用
       if (c.defId === 'dreamweaver') return topIsShu && w.stack.length > 1;
       if (c.defId === 'undeadKnight') return canReflect;
+      // 纯白之女只能由「没达成连线的那一方」使用，达成方不能反过来用
+      if (c.defId === 'whiteLady') return w.kind === 'judge' && player !== w.caster;
       return ids.includes(c.defId);
     });
   }
@@ -686,12 +688,16 @@ export class Game {
     this.pushLog({ text: `炸弹人：5×5 区域清除 ${removed} 颗子`, kind: 'card' });
   }
 
+  /** 纯白之女：把达成连线一方本回合落下的所有棋子变成自己的。 */
   private convertLastStone(player: Player): void {
-    const last = this.lastPlacement;
-    if (!last) return;
-    if (this.board.convert(last.x, last.y, player)) {
-      this.pushLog({ text: `纯白之女：把最后一颗子变成 ${PLAYER_NAMES[player]} 的`, player, kind: 'card' });
+    const caster = this.judgeCaster;
+    if (caster === null) return;
+    let n = 0;
+    for (const c of this.lastTurnStones[caster]) {
+      if (this.board.convert(c.x, c.y, player)) n++;
     }
+    this.lastTurnStones[caster] = [];
+    this.pushLog({ text: `纯白之女：把 ${PLAYER_NAMES[caster]} 本回合的 ${n} 颗子变成自己的`, player, kind: 'card' });
   }
 
   private finishJudgement(p: Player): void {
@@ -1210,7 +1216,9 @@ export class Game {
     }
     if (this.forcedCard[p] !== null) this.forcedCard[p] = null;
 
-    const winLine = this.board.hasWinLine(p);
+    // 只有本回合新落的子参与连成十连，才算“达成十字连线”，避免旧线反复触发判定
+    const fresh = new Set(this.lastTurnStones[p].map((c) => keyOf(c.x, c.y)));
+    const winLine = this.board.winRuns(p).some((r) => r.cells.some((c) => fresh.has(keyOf(c.x, c.y))));
     const bonus = this.scorer.settle(this.board, p);
     if (bonus > 0) {
       const got = this.draw(p, bonus);
