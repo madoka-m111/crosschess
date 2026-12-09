@@ -384,6 +384,10 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.choose(sel).ok, true);
   assert.equal(g.hands[0].length, HAND_LIMIT, '弃到 7 张');
   assert.equal(g.pending, null);
+  assert.ok(
+    g.log.some((e) => e.text.includes('弃掉') && e.text.includes('狼人')),
+    '记录里写明弃了哪张牌',
+  );
   assert.equal(g.current, 1, '弃完牌才换手');
 }
 

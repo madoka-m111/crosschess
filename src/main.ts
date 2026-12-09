@@ -59,7 +59,7 @@ app.innerHTML = `
             <span class="tip-cat" id="tip-cat"></span>
           </div>
           <p class="tip-text" id="tip-text"></p>
-          <p class="tip-hint">再点一次这张牌打出</p>
+          <p class="tip-hint" id="tip-hint">再点一次这张牌打出</p>
         </div>
         <div class="hand-strip" id="hand-strip"></div>
       </div>
@@ -125,6 +125,7 @@ app.innerHTML = `
       <button id="pop-close" aria-label="关闭">×</button>
     </div>
     <p id="pop-text"></p>
+    <p class="pop-hint" id="pop-hint"></p>
     <button class="primary" id="pop-play" hidden>打出这张牌</button>
   </div>
 
@@ -158,6 +159,7 @@ const el = {
   tipName: document.querySelector<HTMLElement>('#tip-name')!,
   tipCat: document.querySelector<HTMLElement>('#tip-cat')!,
   tipText: document.querySelector<HTMLElement>('#tip-text')!,
+  tipHint: document.querySelector<HTMLElement>('#tip-hint')!,
   oppInfo: document.querySelector<HTMLElement>('#opp-info')!,
   hud: document.querySelector<HTMLElement>('#hud')!,
   oppPanel: document.querySelector<HTMLElement>('#opp-panel')!,
@@ -168,6 +170,7 @@ const el = {
   popName: document.querySelector<HTMLElement>('#pop-name')!,
   popCat: document.querySelector<HTMLElement>('#pop-cat')!,
   popText: document.querySelector<HTMLElement>('#pop-text')!,
+  popHint: document.querySelector<HTMLElement>('#pop-hint')!,
   popPlay: document.querySelector<HTMLButtonElement>('#pop-play')!,
   modal: document.querySelector<HTMLElement>('#modal')!,
   modalTitle: document.querySelector<HTMLElement>('#modal-title')!,
@@ -270,7 +273,16 @@ function showCardPop(uid: number): void {
   el.popCat.textContent = `${CATEGORY_NAMES[def.category]}牌`;
   el.popCat.className = `pop-cat ${def.category}`;
   el.popText.textContent = def.text;
-  el.popPlay.hidden = !card.ok || !snap?.oppConnected;
+  const hd = handDiscardInfo();
+  if (hd) {
+    el.popHint.textContent = '再点一次这张牌丢弃';
+    el.popPlay.textContent = '丢弃这张牌';
+    el.popPlay.hidden = !hd.set.has(uid) || !snap?.oppConnected;
+  } else {
+    el.popHint.textContent = '';
+    el.popPlay.textContent = '打出这张牌';
+    el.popPlay.hidden = !card.ok || !snap?.oppConnected;
+  }
   el.popPlay.dataset.uid = String(uid);
   el.cardPop.hidden = false;
 }
@@ -576,6 +588,7 @@ function render(): void {
     el.tipCat.textContent = def ? CATEGORY_NAMES[def.category] + '牌' : '';
     el.tipCat.className = `tip-cat ${preview.c}`;
     el.tipText.textContent = def?.text ?? '';
+    el.tipHint.textContent = handDiscardInfo() ? '再点一次丢弃' : '再点一次这张牌打出';
   } else {
     el.cardTip.hidden = true;
   }

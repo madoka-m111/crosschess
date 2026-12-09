@@ -947,16 +947,16 @@ export class Game {
       }
       case 'trim-hand': {
         const winLine = pd.data.winLine === true;
-        let n = 0;
+        const names: string[] = [];
         for (const uid of sel) {
           const i = this.hands[p].findIndex((c) => c.uid === uid);
           if (i < 0) continue;
           const [card] = this.hands[p].splice(i, 1);
           this.discard.push(card);
-          n++;
+          names.push(cardName(card));
         }
-        if (n === 0) return { ok: false, msg: '请选择要弃掉的牌' };
-        this.pushLog({ text: `弃掉 ${n} 张手牌`, player: p, kind: 'card' });
+        if (names.length === 0) return { ok: false, msg: '请选择要弃掉的牌' };
+        this.pushLog({ text: `弃掉 ${names.join('、')}`, player: p, kind: 'card' });
         const excess = this.hands[p].length - HAND_LIMIT;
         if (excess > 0) {
           // 还没弃够，继续让玩家选
