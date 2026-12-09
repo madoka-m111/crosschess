@@ -58,6 +58,8 @@ export interface Snapshot {
   you: HandCard[];
   oppCount: number;
   oppConnected: boolean;
+  /** 本玩家的座位令牌，断线重连用。 */
+  token?: string;
   pending: PendingView | null;
   window: WindowView | null;
 }

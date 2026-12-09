@@ -18,15 +18,25 @@ const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
 
+interface Seat {
+  ws: WebSocket | null;
+  /** 座位令牌：掉线后用同一个令牌可以回到原来的座位。 */
+  token: string;
+}
+
 interface Room {
   code: string;
   game: Game;
-  seats: [WebSocket | null, WebSocket | null];
+  seats: [Seat, Seat];
   lastActive: number;
 }
 
 const rooms = new Map<string, Room>();
 const startedAt = Date.now();
+
+function newToken(): string {
+  return Array.from({ length: 20 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
+}
 
 /** 每个连接允许的失败加入次数，防止用脚本穷举房间码。 */
 const joinAttempts = new Map<WebSocket, { count: number; resetAt: number }>();
@@ -100,14 +110,29 @@ function newCode(): string {
 
 function createRoom(): Room {
   // 先不 start：等第二个人进来再随机先后手、发牌
-  const room: Room = { code: newCode(), game: new Game(), seats: [null, null], lastActive: Date.now() };
+  const room: Room = {
+    code: newCode(),
+    game: new Game(),
+    seats: [
+      { ws: null, token: newToken() },
+      { ws: null, token: newToken() },
+    ],
+    lastActive: Date.now(),
+  };
   rooms.set(room.code, room);
   console.log(`[room ${room.code}] 创建，当前房间数 ${rooms.size}`);
   return room;
 }
 
+function seatConnected(seat: Seat): boolean {
+  return !!seat.ws && seat.ws.readyState === WebSocket.OPEN;
+}
+
 function snapshot(room: Room, side: Player) {
-  return buildSnapshot(room.game, side, room.code, room.seats[side === 0 ? 1 : 0]?.readyState === WebSocket.OPEN);
+  return {
+    ...buildSnapshot(room.game, side, room.code, seatConnected(room.seats[side === 0 ? 1 : 0])),
+    token: room.seats[side].token,
+  };
 }
 
 function send(ws: WebSocket | null, data: unknown): void {
@@ -116,8 +141,12 @@ function send(ws: WebSocket | null, data: unknown): void {
 
 function broadcast(room: Room): void {
   room.lastActive = Date.now();
-  send(room.seats[0], snapshot(room, 0));
-  send(room.seats[1], snapshot(room, 1));
+  send(room.seats[0].ws, snapshot(room, 0));
+  send(room.seats[1].ws, snapshot(room, 1));
+}
+
+function opponentGone(room: Room, side: Player): boolean {
+  return !seatConnected(room.seats[side === 0 ? 1 : 0]);
 }
 
 // ---------- WebSocket ----------
@@ -150,7 +179,7 @@ wss.on('connection', (ws: WebSocket) => {
 
     if (msg.t === 'create') {
       const room = createRoom();
-      room.seats[0] = ws;
+      room.seats[0].ws = ws;
       client.room = room;
       client.side = 0;
       broadcast(room);
@@ -177,21 +206,42 @@ wss.on('connection', (ws: WebSocket) => {
         send(ws, { t: 'error', msg: '房间不存在或已过期' });
         return;
       }
-      const free: Player | null = room.seats[0] === null || room.seats[0].readyState !== WebSocket.OPEN ? 0 : room.seats[1] === null || room.seats[1].readyState !== WebSocket.OPEN ? 1 : null;
-      if (free === null) {
-        send(ws, { t: 'error', msg: '房间已满' });
-        return;
+
+      const token = typeof msg.token === 'string' ? msg.token : '';
+      let seatIdx = token ? room.seats.findIndex((s) => s.token === token) : -1;
+
+      if (seatIdx < 0) {
+        if (room.game.started) {
+          // 对局开始后座位属于固定玩家，第三个人进不来
+          send(ws, { t: 'error', msg: '房间已满员' });
+          return;
+        }
+        seatIdx = room.seats.findIndex((s) => !seatConnected(s));
+        if (seatIdx < 0) {
+          send(ws, { t: 'error', msg: '房间已满员' });
+          return;
+        }
+        room.seats[seatIdx].token = newToken();
       }
-      room.seats[free] = ws;
+
+      const prev = room.seats[seatIdx].ws;
+      if (prev && prev !== ws) {
+        try {
+          prev.close(4001, 'seat taken');
+        } catch {
+          /* ignore */
+        }
+      }
+      room.seats[seatIdx].ws = ws;
       client.room = room;
-      client.side = free;
+      client.side = seatIdx as Player;
       joinAttempts.delete(ws);
       room.lastActive = Date.now();
-      if (room.seats[0] && room.seats[1] && !room.game.started) {
+      if (seatConnected(room.seats[0]) && seatConnected(room.seats[1]) && !room.game.started) {
         room.game.start();
         console.log(`[room ${code}] 双方到齐，开始对局`);
       }
-      console.log(`[room ${code}] 玩家 ${free} 加入`);
+      console.log(`[room ${code}] 玩家 ${seatIdx} 加入${token ? '（断线重连）' : ''}`);
       broadcast(room);
       return;
     }
@@ -199,6 +249,10 @@ wss.on('connection', (ws: WebSocket) => {
     const room = client.room;
     if (!room || client.side === undefined) {
       send(ws, { t: 'error', msg: '尚未进入房间' });
+      return;
+    }
+    if (opponentGone(room, client.side)) {
+      send(ws, { t: 'error', msg: '对手已掉线，对局暂停' });
       return;
     }
 
@@ -291,11 +345,11 @@ wss.on('connection', (ws: WebSocket) => {
     joinAttempts.delete(ws);
     const room = client.room;
     if (!room || client.side === undefined) return;
-    if (room.seats[client.side] === ws) room.seats[client.side] = null;
+    if (room.seats[client.side].ws === ws) room.seats[client.side].ws = null;
     console.log(`[room ${room.code}] 玩家 ${client.side} 离开`);
-    if (!room.seats[0] && !room.seats[1]) {
+    if (!seatConnected(room.seats[0]) && !seatConnected(room.seats[1])) {
       rooms.delete(room.code);
-      console.log(`[room ${room.code}] 无人，已回收`);
+      console.log(`[room ${room.code}] 双方都离开，房间解散`);
       return;
     }
     broadcast(room);
@@ -305,8 +359,8 @@ wss.on('connection', (ws: WebSocket) => {
 setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
-    const empty = !room.seats[0] && !room.seats[1];
-    if (now - room.lastActive > ROOM_TTL_MS || (empty && now - room.lastActive > 10 * 60 * 1000)) {
+    const empty = !seatConnected(room.seats[0]) && !seatConnected(room.seats[1]);
+    if (now - room.lastActive > ROOM_TTL_MS || empty) {
       rooms.delete(code);
       console.log(`[room ${code}] 过期回收`);
     }

@@ -16,7 +16,7 @@ export interface RoomHandlers {
 
 export interface RoomClient {
   create(): void;
-  join(code: string): void;
+  join(code: string, token?: string): void;
   place(x: number, y: number): void;
   draw(): void;
   endPlay(): void;
@@ -92,8 +92,8 @@ export class WsRoom implements RoomClient {
     this.send({ t: 'create' });
   }
 
-  join(code: string): void {
-    this.send({ t: 'join', code });
+  join(code: string, token?: string): void {
+    this.send({ t: 'join', code, token });
   }
 
   place(x: number, y: number): void {
@@ -184,7 +184,7 @@ export class PeerRoom implements RoomClient {
     });
   }
 
-  join(code: string): void {
+  join(code: string, _token?: string): void {
     this.isHost = false;
     this.code = code;
     this.peer?.destroy();

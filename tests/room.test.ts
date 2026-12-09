@@ -122,16 +122,44 @@ async function main(): Promise<void> {
   assert.equal(b1.board[8 * 15 + 8], secondSide, '后手方落子');
   assert.equal(b2.current, starterSide, '又回到先手方');
 
-  // 房间已满时第三人进不来
+  // 记录里已经有过对局内容；记住双方座位令牌
+  const guestToken = joined.token;
+  assert.ok(guestToken, '客人拿到了座位令牌');
+
+  // 客人掉线：房主看到对手已掉线
+  guest.close();
+  const offline = await host.wait();
+  assert.equal(offline.oppConnected, false, '对手掉线');
+
+  // 第三个玩家进不来
   const third = await client();
   third.send({ t: 'join', code: created.code });
   const full = await third.wait();
   assert.equal(full.t, 'error', '第三人应被拒绝');
   assert.match(full.msg, /满/);
 
+  // 掉线玩家用令牌重连：回到原座位，棋盘和记录都在
+  const back = await client();
+  back.send({ t: 'join', code: created.code, token: guestToken });
+  const resumed = await back.wait();
+  assert.equal(resumed.side, 1, '回到原来的座位');
+  assert.equal(resumed.oppConnected, true, '重连后双方在线');
+  assert.ok(resumed.log.length > 0, '能看到之前的对局记录');
+  assert.equal(resumed.board[7 * 15 + 7], starterSide, '棋盘状态保留');
+  await host.wait();
+
+  // 两人都离开后房间解散
   host.close();
-  guest.close();
+  back.close();
+  await new Promise((r) => setTimeout(r, 400));
+  const late = await client();
+  late.send({ t: 'join', code: created.code });
+  const gone = await late.wait();
+  assert.equal(gone.t, 'error', '房间已解散');
+  assert.match(gone.msg, /不存在/);
+
   third.close();
+  late.close();
   console.log('room.test.ts 全部通过');
 }
 

@@ -77,7 +77,7 @@ app.innerHTML = `
           </div>
           <div class="waiting" id="waiting" hidden>
             <div>
-              <p>把链接发给朋友，等他进房间</p>
+              <p id="waiting-text">把链接发给朋友，等他进房间</p>
               <div class="link-box" id="waiting-link"></div>
               <button id="copy-waiting">复制链接</button>
             </div>
@@ -152,6 +152,7 @@ const el = {
   again: document.querySelector<HTMLButtonElement>('#again')!,
   waiting: document.querySelector<HTMLElement>('#waiting')!,
   waitingLink: document.querySelector<HTMLElement>('#waiting-link')!,
+  waitingText: document.querySelector<HTMLElement>('#waiting-text')!,
   handStrip: document.querySelector<HTMLElement>('#hand-strip')!,
   cardTip: document.querySelector<HTMLElement>('#card-tip')!,
   tipName: document.querySelector<HTMLElement>('#tip-name')!,
@@ -267,7 +268,7 @@ function showCardPop(uid: number): void {
   el.popCat.textContent = `${CATEGORY_NAMES[def.category]}牌`;
   el.popCat.className = `pop-cat ${def.category}`;
   el.popText.textContent = def.text;
-  el.popPlay.hidden = !card.ok;
+  el.popPlay.hidden = !card.ok || !snap?.oppConnected;
   el.popPlay.dataset.uid = String(uid);
   el.cardPop.hidden = false;
 }
@@ -357,7 +358,7 @@ function drawStone(cx: number, cy: number, player: Side): void {
 }
 
 function myTurn(): boolean {
-  return !!snap && snap.phase === 'placing' && snap.side === snap.current;
+  return !!snap && snap.oppConnected && snap.phase === 'placing' && snap.side === snap.current;
 }
 
 function drawBoard(): void {
@@ -576,7 +577,7 @@ function render(): void {
 
   const pd = snap.pending;
   el.pendingbar.classList.toggle('card-choice', !!pd && (pd.kind === 'enemyCards' || pd.kind === 'ownCards'));
-  if (pd && pd.you) {
+  if (pd && pd.you && snap.oppConnected) {
     el.pendingbar.hidden = false;
     el.pendingPrompt.textContent = pd.prompt;
     el.pendingCount.textContent = `已选 ${selection.length}/${pd.max}`;
@@ -600,7 +601,7 @@ function render(): void {
   }
 
   const wv = snap.window;
-  if (wv && wv.you && !snap.pending) {
+  if (wv && wv.you && !snap.pending && snap.oppConnected) {
     el.windowbar.hidden = false;
     el.windowPrompt.textContent = `${wv.prompt}，你可以响应`;
     el.windowList.innerHTML =
@@ -614,6 +615,9 @@ function render(): void {
   el.restart.hidden = !(snap.phase === 'over' && snap.side === 0);
   el.again.hidden = el.restart.hidden;
   el.waiting.hidden = snap.oppConnected;
+  if (!snap.oppConnected) {
+    el.waitingText.textContent = snap.waiting ? '把链接发给朋友，等他进房间' : '对手已掉线，等待重连…';
+  }
 
   const rows = logRowsHtml(snap);
   el.log.innerHTML = rows;
@@ -632,9 +636,11 @@ function render(): void {
   }
 
   const hint = !snap.oppConnected
-    ? TRANSPORT === 'peer'
-      ? '把链接发给朋友；直连房间需要房主一直开着页面'
-      : '把链接发给朋友，等他进房间'
+    ? snap.waiting
+      ? TRANSPORT === 'peer'
+        ? '把链接发给朋友；直连房间需要房主一直开着页面'
+        : '把链接发给朋友，等他进房间'
+      : '对手已掉线，对局暂停，等他重连'
     : snap.window
       ? snap.window.you
         ? '轮到你用术牌响应'
@@ -724,6 +730,7 @@ function connect(): RoomClient {
   room = createRoomClient(TRANSPORT, {
     onState(state) {
       snap = state;
+      if (state.token) localStorage.setItem(`cc-seat-${state.code}`, state.token);
       resetBusy();
       el.lobby.classList.add('hidden');
       render();
@@ -757,7 +764,8 @@ function joinRoom(code: string): void {
   }
   el.lobbyErr.textContent = '';
   setBusy('join', '加入中…');
-  connect().join(code);
+  const token = localStorage.getItem(`cc-seat-${code}`) ?? undefined;
+  connect().join(code, token);
 }
 
 function setBusy(which: 'join' | 'create', text: string): void {
@@ -802,6 +810,10 @@ el.handStrip.addEventListener('click', (ev) => {
     if (popUid === uid) {
       const card = snap.you.find((c) => c.uid === uid);
       hideCardPop();
+      if (!snap.oppConnected) {
+        showToast('对手已掉线，对局暂停');
+        return;
+      }
       if (card?.ok) room?.playCard(uid);
       else showToast('现在还不能出这张牌');
       return;
@@ -811,6 +823,10 @@ el.handStrip.addEventListener('click', (ev) => {
   }
 
   if (snap.window && snap.window.you) {
+    if (!snap.oppConnected) {
+      showToast('对手已掉线，对局暂停');
+      return;
+    }
     if (snap.window.options.some((o) => o.uid === uid)) {
       room?.respond(uid);
       return;
@@ -826,6 +842,11 @@ el.handStrip.addEventListener('click', (ev) => {
   }
   const card = snap.you.find((c) => c.uid === uid);
   previewUid = null;
+  if (!snap.oppConnected) {
+    showToast('对手已掉线，对局暂停');
+    render();
+    return;
+  }
   if (!card || !card.ok) {
     showToast('现在还不能出这张牌');
     render();
