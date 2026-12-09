@@ -60,6 +60,8 @@ export interface Snapshot {
   oppConnected: boolean;
   /** 本玩家的座位令牌，断线重连用。 */
   token?: string;
+  /** 是否是房主（房主掉线后会转给留下的人）。 */
+  isHost?: boolean;
   pending: PendingView | null;
   window: WindowView | null;
 }

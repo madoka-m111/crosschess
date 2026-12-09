@@ -148,8 +148,23 @@ async function main(): Promise<void> {
   assert.equal(resumed.board[7 * 15 + 7], starterSide, '棋盘状态保留');
   await host.wait();
 
-  // 两人都离开后房间解散
+  // 房主离开：房间不散，房主身份静默转给留下的人
+  const hostToken = created.token;
   host.close();
+  const guestSeesHostGone = await back.wait();
+  assert.equal(guestSeesHostGone.oppConnected, false, '留下的人看到对手掉线');
+  assert.equal(guestSeesHostGone.isHost, true, '房主转给留下的人');
+
+  // 原房主用令牌回来，房主不会转回去
+  const hostBack = await client();
+  hostBack.send({ t: 'join', code: created.code, token: hostToken });
+  const hostReturned = await hostBack.wait();
+  assert.equal(hostReturned.side, 0, '回到原来的座位');
+  assert.equal(hostReturned.isHost, false, '房主仍然是留下的人');
+  await back.wait();
+
+  // 两人都离开后房间解散
+  hostBack.close();
   back.close();
   await new Promise((r) => setTimeout(r, 400));
   const late = await client();

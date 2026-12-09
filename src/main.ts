@@ -205,6 +205,7 @@ let modalKind: 'rules' | 'cards' | 'log' | 'card' | null = null;
 const isMobileView = (): boolean => window.matchMedia('(max-width: 820px)').matches;
 
 let popUid: number | null = null;
+let leavingRoom = false;
 let lastLogKey = '';
 let lastRoomCode = '';
 let bannerTimer = 0;
@@ -612,7 +613,7 @@ function render(): void {
     el.windowbar.hidden = true;
   }
 
-  el.restart.hidden = !(snap.phase === 'over' && snap.side === 0);
+  el.restart.hidden = !(snap.phase === 'over' && (snap.isHost ?? snap.side === 0));
   el.again.hidden = el.restart.hidden;
   el.waiting.hidden = snap.oppConnected;
   if (!snap.oppConnected) {
@@ -743,6 +744,8 @@ function connect(): RoomClient {
     },
     onClose(msg) {
       resetBusy();
+      // 主动点「离开」时不要弹任何提示
+      if (leavingRoom) return;
       showToast(msg);
     },
   });
@@ -788,6 +791,7 @@ el.codeInput.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter') joinRoom(el.codeInput.value.trim().toUpperCase());
 });
 document.querySelector('#leave')!.addEventListener('click', () => {
+  leavingRoom = true;
   room?.close();
   location.href = location.origin + location.pathname;
 });

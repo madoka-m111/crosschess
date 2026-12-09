@@ -138,6 +138,7 @@ export class PeerRoom implements RoomClient {
   private game: Game | null = null;
   private isHost = false;
   private code = '';
+  private lastGuestState: Snapshot | null = null;
 
   constructor(private handlers: RoomHandlers) {}
 
@@ -196,10 +197,18 @@ export class PeerRoom implements RoomClient {
       conn.on('data', (raw) => {
         const msg = typeof raw === 'string' ? safeParse(raw) : null;
         if (!msg) return;
-        if (msg.t === 'state') this.handlers.onState(msg as unknown as Snapshot);
-        else if (msg.t === 'error') this.handlers.onError(String(msg.msg ?? '操作失败'));
+        if (msg.t === 'state') {
+          this.lastGuestState = msg as unknown as Snapshot;
+          this.handlers.onState(msg as unknown as Snapshot);
+        } else if (msg.t === 'error') this.handlers.onError(String(msg.msg ?? '操作失败'));
       });
-      conn.on('close', () => this.handlers.onClose('房主已离开，房间关闭'));
+      conn.on('close', () => {
+        // P2P 房主离开后无法重连，至少把界面对手标记为掉线，而不是继续假装在棋局里
+        if (this.lastGuestState) {
+          this.handlers.onState({ ...this.lastGuestState, oppConnected: false });
+        }
+        this.handlers.onClose('与房主的连接已断开');
+      });
     });
   }
 

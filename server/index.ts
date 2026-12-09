@@ -28,6 +28,8 @@ interface Room {
   code: string;
   game: Game;
   seats: [Seat, Seat];
+  /** 房主所在的座位；房主掉线后自动转给留下的人。 */
+  hostSide: Player;
   lastActive: number;
 }
 
@@ -117,6 +119,7 @@ function createRoom(): Room {
       { ws: null, token: newToken() },
       { ws: null, token: newToken() },
     ],
+    hostSide: 0,
     lastActive: Date.now(),
   };
   rooms.set(room.code, room);
@@ -132,6 +135,7 @@ function snapshot(room: Room, side: Player) {
   return {
     ...buildSnapshot(room.game, side, room.code, seatConnected(room.seats[side === 0 ? 1 : 0])),
     token: room.seats[side].token,
+    isHost: room.hostSide === side,
   };
 }
 
@@ -329,7 +333,7 @@ wss.on('connection', (ws: WebSocket) => {
     }
 
     if (msg.t === 'restart') {
-      if (client.side !== 0) {
+      if (client.side !== room.hostSide) {
         send(ws, { t: 'error', msg: '只有房主能重开' });
         return;
       }
@@ -351,6 +355,11 @@ wss.on('connection', (ws: WebSocket) => {
       rooms.delete(room.code);
       console.log(`[room ${room.code}] 双方都离开，房间解散`);
       return;
+    }
+    // 房主掉线：把房主身份静默转给还留在房间里的人
+    if (room.hostSide === client.side) {
+      const otherSide: Player = client.side === 0 ? 1 : 0;
+      if (seatConnected(room.seats[otherSide])) room.hostSide = otherSide;
     }
     broadcast(room);
   });
