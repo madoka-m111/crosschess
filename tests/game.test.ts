@@ -728,5 +728,35 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.window, null, '本回合没连成十连，不触发判定');
 }
 
+// 纯白之女被白痴 / 摄梦人打断时不转化
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 10;
+  g.hands[1] = [makeCard('whiteLady')];
+  g.hands[0] = [makeCard('idiot')];
+  for (let x = 0; x < 10; x++) g.place(x, 0);
+  assert.equal(g.respond(g.hands[1][0].uid).ok, true, '白方用纯白之女');
+  assert.equal(g.respond(g.hands[0][0].uid).ok, true, '黑方用白痴');
+  for (let x = 0; x < 10; x++) assert.equal(g.board.get(x, 0), 0, '被白痴无效，棋子不转化');
+  assert.equal(g.winner, 0, '原达成方获胜');
+}
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 10;
+  g.hands[1] = [makeCard('whiteLady')];
+  g.hands[0] = [makeCard('dreamweaver')];
+  for (let x = 0; x < 10; x++) g.place(x, 0);
+  const wl = g.hands[1][0].uid;
+  assert.equal(g.respond(wl).ok, true, '白方用纯白之女');
+  assert.equal(g.respond(g.hands[0][0].uid).ok, true, '黑方用摄梦人');
+  for (let x = 0; x < 10; x++) assert.equal(g.board.get(x, 0), 0, '被摄梦人无效，棋子不转化');
+  assert.equal(g.hands[0].some((c) => c.defId === 'whiteLady'), true, '摄梦人夺走纯白之女');
+  assert.equal(g.winner, 0, '原达成方获胜');
+}
+
 console.log('game.test.ts 全部通过');
 
