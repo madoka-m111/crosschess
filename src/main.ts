@@ -9,6 +9,7 @@ const TRANSPORT = (import.meta.env.VITE_TRANSPORT as string | undefined) ?? 'ws'
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
+  <div class="top-banner" id="top-banner"></div>
   <div class="shell" id="shell">
     <aside class="side">
       <div class="brand">
@@ -46,7 +47,11 @@ app.innerHTML = `
       <div class="panel" id="opp-panel">
         <h3>对手</h3>
         <div class="opp-info" id="opp-info">未连接</div>
-      </div>
+      </div>  <div class="mobile-tools" id="mobile-tools">
+    <button id="m-log">记录</button>
+    <button id="m-rules">规则</button>
+    <button id="m-cards">图鉴</button>
+  </div>
       <div class="hand-area" id="hand-area">
         <div class="card-tip" id="card-tip" hidden>
           <div class="tip-head">
@@ -122,11 +127,7 @@ app.innerHTML = `
     <p id="pop-text"></p>
     <button class="primary" id="pop-play" hidden>打出这张牌</button>
   </div>
-  <div class="mobile-tools" id="mobile-tools">
-    <button id="m-log">记录</button>
-    <button id="m-rules">规则</button>
-    <button id="m-cards">图鉴</button>
-  </div>
+
   <div class="toast" id="toast"></div>
 `;
 
@@ -169,7 +170,8 @@ const el = {
   popPlay: document.querySelector<HTMLButtonElement>('#pop-play')!,
   modal: document.querySelector<HTMLElement>('#modal')!,
   modalTitle: document.querySelector<HTMLElement>('#modal-title')!,
-  modalBody: document.querySelector<HTMLElement>('#modal-body')!,  countOpp: document.querySelector<HTMLElement>('#count-opp')!,
+  modalBody: document.querySelector<HTMLElement>('#modal-body')!,
+  topBanner: document.querySelector<HTMLElement>('#top-banner')!,  countOpp: document.querySelector<HTMLElement>('#count-opp')!,
   log: document.querySelector<HTMLElement>('#log')!,
   banner: document.querySelector<HTMLElement>('#banner')!,
   bannerTitle: document.querySelector<HTMLElement>('#banner-title')!,
@@ -202,23 +204,35 @@ let modalKind: 'rules' | 'cards' | 'log' | 'card' | null = null;
 const isMobileView = (): boolean => window.matchMedia('(max-width: 820px)').matches;
 
 let popUid: number | null = null;
+let lastLogKey = '';
+let lastRoomCode = '';
+let bannerTimer = 0;
 
-/** 手机端：按剩余高度算棋盘边长，保证一屏放下。 */
+function showTopBanner(text: string): void {
+  el.topBanner.textContent = text;
+  el.topBanner.classList.add('show');
+  window.clearTimeout(bannerTimer);
+  bannerTimer = window.setTimeout(() => el.topBanner.classList.remove('show'), 2600);
+}
+
+/** 手机端：棋盘取「棋盘区剩余宽高」的较小值，铺满可用空间。 */
 function layoutMobile(): void {
   if (!isMobileView()) {
     el.boardWrap.style.width = '';
     el.boardWrap.style.height = '';
     return;
   }
-  const visible = [el.hud, el.oppPanel, el.handArea, el.actionbar, el.pendingbar, el.windowbar].filter(
-    (n) => n && !n.hidden,
-  );
-  const reserved = visible.reduce((sum, n) => sum + n.offsetHeight, 0) + 48;
-  const availH = window.innerHeight - reserved;
-  const availW = el.boardCol.clientWidth;
-  const size = Math.max(150, Math.min(availW, availH));
+  const size = Math.max(140, Math.min(el.boardCol.clientWidth, el.boardCol.clientHeight));
   el.boardWrap.style.width = `${Math.floor(size)}px`;
   el.boardWrap.style.height = `${Math.floor(size)}px`;
+}
+
+function relayout(): void {
+  requestAnimationFrame(() => {
+    layoutMobile();
+    requestAnimationFrame(layoutMobile);
+    layoutHandOverlap();
+  });
 }
 
 /** 手机端：手牌太多时用负边距叠起来，保证不溢出屏幕。 */
@@ -515,10 +529,7 @@ function render(): void {
     el.banner.classList.remove('show');
     el.log.innerHTML = '<div class="row">等对手进来后随机决定先后手并发牌</div>';
     el.hint.textContent = '把链接发给朋友，他进来后自动开局';
-    requestAnimationFrame(() => {
-      layoutMobile();
-      layoutHandOverlap();
-    });
+    relayout();
     return;
   }
 
@@ -643,11 +654,17 @@ function render(): void {
               : '等对手落子';
   el.hint.textContent = hint;
 
+  // 顶部临时提示：只显示本次新写入记录里的最新一条
+  const newest = snap.log[snap.log.length - 1];
+  const key = newest ? `${snap.log.length}|${newest.text}` : '';
+  if (isMobileView() && newest && key !== lastLogKey && lastLogKey && snap.code === lastRoomCode) {
+    showTopBanner(newest.text);
+  }
+  lastLogKey = key;
+  lastRoomCode = snap.code;
+
   if (popUid !== null && !snap.you.some((c) => c.uid === popUid)) hideCardPop();
-  requestAnimationFrame(() => {
-    layoutMobile();
-    layoutHandOverlap();
-  });
+  relayout();
 }
 
 function boardPos(ev: MouseEvent): { x: number; y: number } | null {

@@ -9,6 +9,8 @@ export interface LogEntry {
   text: string;
   player?: Player;
   kind?: 'info' | 'card' | 'win';
+  /** 记录发生时的轮次，用来裁剪对局记录。 */
+  round?: number;
 }
 
 export interface PlayResult {
@@ -170,8 +172,12 @@ export class Game {
     this.current = this.firstPlayer;
     this.draw(this.firstPlayer, 4);
     this.draw(other(this.firstPlayer), 6);
-    this.log.push({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 4 张 / 后手 6 张`, kind: 'info' });
+    this.pushLog({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 4 张 / 后手 6 张`, kind: 'info' });
     this.beginTurn();
+  }
+
+  private pushLog(entry: Omit<LogEntry, 'round'>): void {
+    this.log.push({ ...entry, round: this.round });
   }
 
   private shuffle<T>(arr: T[]): void {
@@ -191,7 +197,7 @@ export class Game {
         this.deck = this.discard;
         this.discard = [];
         this.shuffle(this.deck);
-        this.log.push({ text: '牌堆抽空，弃牌堆洗回', kind: 'info' });
+        this.pushLog({ text: '牌堆抽空，弃牌堆洗回', kind: 'info' });
       }
       const card = this.deck.pop();
       if (!card) break;
@@ -214,7 +220,7 @@ export class Game {
         this.discard.push(card);
       }
       const got = this.draw(p, 3);
-      this.log.push({ text: `平民：弃 2 张摸 ${got} 张`, player: p, kind: 'card' });
+      this.pushLog({ text: `平民：弃 2 张摸 ${got} 张`, player: p, kind: 'card' });
     }
   }
 
@@ -259,7 +265,7 @@ export class Game {
     if (cupid) notes.push('出牌数 +1');
     if (this.placeBonus) notes.push(`额外落 ${this.placeBonus} 子`);
     if (this.forcedCard[p] !== null) notes.push('被狼美人指定出牌');
-    this.log.push({
+    this.pushLog({
       text: `第 ${this.round} 轮 · ${PLAYER_NAMES[p]}回合${notes.length ? `（${notes.join('、')}）` : ''}`,
       player: p,
     });
@@ -344,7 +350,7 @@ export class Game {
     }
 
     this.hands[this.current].splice(this.hands[this.current].findIndex((c) => c.uid === uid), 1);
-    this.log.push({ text: `打出 ${def.name}`, player: this.current, kind: 'card' });
+    this.pushLog({ text: `打出 ${def.name}`, player: this.current, kind: 'card' });
     if (def.category === 'tan') this.playedTanThisTurn = true;
 
     // 骑士：被指定的回合里出的第一张贪牌无效
@@ -353,7 +359,7 @@ export class Game {
       this.discard.push(card);
       this.playBudget--;
       this.playedAny = true;
-      this.log.push({ text: '骑士：这张贪牌被无效', player: other(this.current), kind: 'card' });
+      this.pushLog({ text: '骑士：这张贪牌被无效', player: other(this.current), kind: 'card' });
       return { ok: true };
     }
 
@@ -486,7 +492,7 @@ export class Game {
 
     const i = this.hands[w.priority].findIndex((c) => c.uid === uid);
     this.hands[w.priority].splice(i, 1);
-    this.log.push({ text: `${PLAYER_NAMES[w.priority]}响应打出 ${cardName(card)}`, player: w.priority, kind: 'card' });
+    this.pushLog({ text: `${PLAYER_NAMES[w.priority]}响应打出 ${cardName(card)}`, player: w.priority, kind: 'card' });
     w.stack.push({ player: w.priority, cardId: card.defId, uid, card, negated: false, reflected: false });
     w.priority = other(w.priority);
     w.passes = 0;
@@ -517,20 +523,20 @@ export class Game {
       const prev = stack[i - 1];
       if (it.cardId === 'idiot') {
         prev.negated = true;
-        this.log.push({ text: `白痴：无效了 ${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
+        this.pushLog({ text: `白痴：无效了 ${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
       } else if (it.cardId === 'dreamweaver') {
         prev.negated = true;
         stolen.add(i - 1);
         this.hands[it.player].push(prev.card);
-        this.log.push({ text: `摄梦人：无效并夺走 ${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
+        this.pushLog({ text: `摄梦人：无效并夺走 ${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
       } else if (it.cardId === 'undeadKnight') {
         prev.negated = true;
         prev.reflected = true;
-        this.log.push({ text: `恶灵骑士：${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}被反弹`, player: it.player, kind: 'card' });
+        this.pushLog({ text: `恶灵骑士：${CARD_BY_ID[prev.cardId]?.name ?? '这张牌'}被反弹`, player: it.player, kind: 'card' });
       } else if (it.cardId === 'guard') {
         protectedPlayers.push(it.player);
         const got = this.draw(it.player, 1);
-        this.log.push({ text: `守卫：自己的棋子不会被这次消除波及，摸 ${got} 张`, player: it.player, kind: 'card' });
+        this.pushLog({ text: `守卫：自己的棋子不会被这次消除波及，摸 ${got} 张`, player: it.player, kind: 'card' });
       }
     }
 
@@ -542,13 +548,13 @@ export class Game {
     const trigger = stack.length > 0 ? stack[0] : null;
     if (trigger && trigger.negated && !trigger.reflected) {
       this.discard.push(w.triggerCard!);
-      this.log.push({ text: `${CARD_BY_ID[w.triggerCardId]?.name ?? '这张牌'}被无效`, player: w.caster, kind: 'card' });
+      this.pushLog({ text: `${CARD_BY_ID[w.triggerCardId]?.name ?? '这张牌'}被无效`, player: w.caster, kind: 'card' });
       return;
     }
     const actor = trigger?.reflected ? other(w.caster) : w.caster;
     if (trigger?.reflected) {
       this.discard.push(w.triggerCard!);
-      this.log.push({ text: `效果反弹，改由 ${PLAYER_NAMES[actor]} 承受`, kind: 'card' });
+      this.pushLog({ text: `效果反弹，改由 ${PLAYER_NAMES[actor]} 承受`, kind: 'card' });
       this.applyCard(w.triggerCardId, actor, { protectedPlayers }).ok;
       return;
     }
@@ -566,7 +572,7 @@ export class Game {
       if (it.negated) continue;
       if (it.cardId === 'idiot' && i > 0) {
         stack[i - 1].negated = true;
-        this.log.push({ text: `白痴：无效了 ${CARD_BY_ID[stack[i - 1].cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
+        this.pushLog({ text: `白痴：无效了 ${CARD_BY_ID[stack[i - 1].cardId]?.name ?? '这张牌'}`, player: it.player, kind: 'card' });
         continue;
       }
       if (it.cardId === 'dreamweaver' && i > 0) {
@@ -582,7 +588,7 @@ export class Game {
       if (it.cardId === 'guard') {
         protectedPlayers.push(it.player);
         const got = this.draw(it.player, 1);
-        this.log.push({ text: `守卫：保护自己的棋子，摸 ${got} 张`, player: it.player, kind: 'card' });
+        this.pushLog({ text: `守卫：保护自己的棋子，摸 ${got} 张`, player: it.player, kind: 'card' });
         continue;
       }
       if (it.cardId === 'hunter') queue.push({ kind: 'hunter', player: it.player });
@@ -650,14 +656,14 @@ export class Game {
         if (this.board.remove(x, y)) removed++;
       }
     }
-    this.log.push({ text: `炸弹人：5×5 区域清除 ${removed} 颗子`, kind: 'card' });
+    this.pushLog({ text: `炸弹人：5×5 区域清除 ${removed} 颗子`, kind: 'card' });
   }
 
   private convertLastStone(player: Player): void {
     const last = this.lastPlacement;
     if (!last) return;
     if (this.board.convert(last.x, last.y, player)) {
-      this.log.push({ text: `纯白之女：把最后一颗子变成 ${PLAYER_NAMES[player]} 的`, player, kind: 'card' });
+      this.pushLog({ text: `纯白之女：把最后一颗子变成 ${PLAYER_NAMES[player]} 的`, player, kind: 'card' });
     }
   }
 
@@ -668,16 +674,16 @@ export class Game {
       if (fox) {
         this.winner = o;
         this.phase = 'over';
-        this.log.push({ text: `咒狐：${PLAYER_NAMES[o]}反败为胜`, player: o, kind: 'win' });
+        this.pushLog({ text: `咒狐：${PLAYER_NAMES[o]}反败为胜`, player: o, kind: 'win' });
         return;
       }
       this.winner = p;
       this.phase = 'over';
-      this.log.push({ text: `${PLAYER_NAMES[p]}达成十字连线，获胜`, player: p, kind: 'win' });
+      this.pushLog({ text: `${PLAYER_NAMES[p]}达成十字连线，获胜`, player: p, kind: 'win' });
       return;
     }
     this.phase = 'placing';
-    this.log.push({ text: '十字连线被术牌阻止，对局继续', kind: 'card' });
+    this.pushLog({ text: '十字连线被术牌阻止，对局继续', kind: 'card' });
     this.continueAfterTurn(p);
   }
 
@@ -685,12 +691,12 @@ export class Game {
     if (this.board.isFull()) {
       this.winner = 'draw';
       this.phase = 'over';
-      this.log.push({ text: '棋盘落满，平局', kind: 'win' });
+      this.pushLog({ text: '棋盘落满，平局', kind: 'win' });
       return;
     }
     if (this.extraTurns[p] > 0) {
       this.extraTurns[p]--;
-      this.log.push({ text: `${PLAYER_NAMES[p]}获得额外回合`, player: p, kind: 'info' });
+      this.pushLog({ text: `${PLAYER_NAMES[p]}获得额外回合`, player: p, kind: 'info' });
       this.beginTurn();
       return;
     }
@@ -725,8 +731,8 @@ export class Game {
           if (prot.includes(o)) continue;
           if (this.board.remove(c.x, c.y)) n++;
         }
-        if (prot.includes(o)) this.log.push({ text: '守卫保护了这些棋子，女巫没有消掉', player: o, kind: 'card' });
-        this.log.push({ text: `女巫：消除对方 ${n} 子`, player: p, kind: 'card' });
+        if (prot.includes(o)) this.pushLog({ text: '守卫保护了这些棋子，女巫没有消掉', player: o, kind: 'card' });
+        this.pushLog({ text: `女巫：消除对方 ${n} 子`, player: p, kind: 'card' });
         return { ok: true };
       }
       case 'whiteWolfKing-own': {
@@ -735,7 +741,7 @@ export class Game {
           const c = keyToCoord(k);
           if (this.board.get(c.x, c.y) === p && this.board.remove(c.x, c.y)) n++;
         }
-        this.log.push({ text: `白狼王：消除自己 ${n} 子`, player: p, kind: 'card' });
+        this.pushLog({ text: `白狼王：消除自己 ${n} 子`, player: p, kind: 'card' });
         this.pending = {
           player: p,
           kind: 'enemyStones',
@@ -757,7 +763,7 @@ export class Game {
           if (prot.includes(o)) continue;
           if (this.board.remove(c.x, c.y)) n++;
         }
-        this.log.push({ text: `白狼王：消除对方 ${n} 子`, player: p, kind: 'card' });
+        this.pushLog({ text: `白狼王：消除对方 ${n} 子`, player: p, kind: 'card' });
         return { ok: true };
       }
       case 'wolfBeauty': {
@@ -769,12 +775,12 @@ export class Game {
         if (!this.hands[o].some((c) => c.uid === uid)) return { ok: true };
         if (def.category === 'yi' || def.category === 'tan') {
           this.forcedCard[o] = uid;
-          this.log.push({ text: `对方下回合只能出 ${def.name}`, player: p, kind: 'card' });
+          this.pushLog({ text: `对方下回合只能出 ${def.name}`, player: p, kind: 'card' });
         } else {
           const i = this.hands[o].findIndex((c) => c.uid === uid);
           this.hands[o].splice(i, 1);
           this.discard.push(card);
-          this.log.push({ text: `对方这张不是义/贪，丢弃`, player: p, kind: 'card' });
+          this.pushLog({ text: `对方这张不是义/贪，丢弃`, player: p, kind: 'card' });
         }
         return { ok: true };
       }
@@ -786,16 +792,16 @@ export class Game {
         this.revealCard(o, card);
         if (!this.hands[o].some((c) => c.uid === uid)) {
           const got = this.draw(p, 2);
-          this.log.push({ text: `老流氓触发，野孩子改为摸 ${got} 张`, player: p, kind: 'card' });
+          this.pushLog({ text: `老流氓触发，野孩子改为摸 ${got} 张`, player: p, kind: 'card' });
           return { ok: true };
         }
-        this.log.push({ text: `野孩子：展示对方 ${def.name}`, player: p, kind: 'card' });
+        this.pushLog({ text: `野孩子：展示对方 ${def.name}`, player: p, kind: 'card' });
         if (def.category === 'tan') {
           this.extraPlacement += 4;
-          this.log.push({ text: '是贪牌，额外落 4 子', player: p, kind: 'card' });
+          this.pushLog({ text: '是贪牌，额外落 4 子', player: p, kind: 'card' });
         } else {
           const got = this.draw(p, 2);
-          this.log.push({ text: `不是贪牌，摸 ${got} 张`, player: p, kind: 'card' });
+          this.pushLog({ text: `不是贪牌，摸 ${got} 张`, player: p, kind: 'card' });
         }
         return { ok: true };
       }
@@ -805,7 +811,7 @@ export class Game {
         if (i < 0) return { ok: false, msg: '对方手牌没有这张' };
         const [card] = this.hands[o].splice(i, 1);
         this.hands[p].push(card);
-        this.log.push({ text: `奇迹商人：获得对方 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `奇迹商人：获得对方 ${cardName(card)}`, player: p, kind: 'card' });
         this.pending = {
           player: p,
           kind: 'ownCards',
@@ -827,7 +833,7 @@ export class Game {
         const gained = pd.data.gained as number;
         if (card.uid !== gained) {
           const got = this.draw(p, 1);
-          this.log.push({ text: `奇迹商人：还牌不同，摸 ${got} 张`, player: p, kind: 'card' });
+          this.pushLog({ text: `奇迹商人：还牌不同，摸 ${got} 张`, player: p, kind: 'card' });
         }
         return { ok: true };
       }
@@ -838,7 +844,7 @@ export class Game {
           if (i >= 0) {
             const [card] = this.hands[o].splice(i, 1);
             this.hands[p].push(card);
-            this.log.push({ text: `盗贼：获得 ${cardName(card)}`, player: p, kind: 'card' });
+            this.pushLog({ text: `盗贼：获得 ${cardName(card)}`, player: p, kind: 'card' });
             n++;
           }
         }
@@ -852,7 +858,7 @@ export class Game {
         const [card] = this.hands[p].splice(i, 1);
         this.discard.push(card);
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
-        this.log.push({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.playCard(Number(pd.data.uid), true);
       }
       case 'crow-respond': {
@@ -862,7 +868,7 @@ export class Game {
         const [card] = this.hands[p].splice(i, 1);
         this.discard.push(card);
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
-        this.log.push({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.respond(Number(pd.data.uid), true);
       }
       case 'judge-hunter': {
@@ -875,7 +881,7 @@ export class Game {
           if (prot.includes(caster)) continue;
           if (this.board.remove(c.x, c.y)) n++;
         }
-        this.log.push({ text: `猎人：消除对方 ${n} 子`, player: p, kind: 'card' });
+        this.pushLog({ text: `猎人：消除对方 ${n} 子`, player: p, kind: 'card' });
         this.pumpJudge();
         return { ok: true };
       }
@@ -894,14 +900,14 @@ export class Game {
 
   /** 展示一张手牌：老流氓被展示时弃掉并摸 2。 */
   private revealCard(target: Player, card: CardInstance): void {
-    this.log.push({ text: `展示 ${PLAYER_NAMES[target]} 的 ${cardName(card)}`, kind: 'card' });
+    this.pushLog({ text: `展示 ${PLAYER_NAMES[target]} 的 ${cardName(card)}`, kind: 'card' });
     if (card.defId !== 'oldRogue') return;
     const i = this.hands[target].findIndex((c) => c.uid === card.uid);
     if (i < 0) return;
     this.hands[target].splice(i, 1);
     this.discard.push(card);
     const got = this.draw(target, 2);
-    this.log.push({ text: `老流氓被展示：弃置并摸 ${got} 张`, player: target, kind: 'card' });
+    this.pushLog({ text: `老流氓被展示：弃置并摸 ${got} 张`, player: target, kind: 'card' });
   }
 
   private applyCard(id: string, p: Player, flags: { protectedPlayers?: Player[] } = {}): PlayResult {
@@ -933,7 +939,7 @@ export class Game {
         const mine = this.hands[p];
         this.hands[p] = this.hands[o];
         this.hands[o] = mine;
-        this.log.push({ text: '魔术师：交换双方手牌', player: p, kind: 'card' });
+        this.pushLog({ text: '魔术师：交换双方手牌', player: p, kind: 'card' });
         return { ok: true };
       }
       case 'demonHunter': {
@@ -944,16 +950,16 @@ export class Game {
           const own = this.hands[p].filter((c) => CARD_BY_ID[c.defId].category === 'tan');
           this.hands[p] = this.hands[p].filter((c) => CARD_BY_ID[c.defId].category !== 'tan');
           this.discard.push(...own);
-          this.log.push({ text: `猎魔人：对方没有贪牌，自己弃掉 ${own.length} 张贪牌`, player: p, kind: 'card' });
+          this.pushLog({ text: `猎魔人：对方没有贪牌，自己弃掉 ${own.length} 张贪牌`, player: p, kind: 'card' });
         } else {
-          this.log.push({ text: `猎魔人：对方弃掉 ${tan.length} 张贪牌`, player: p, kind: 'card' });
+          this.pushLog({ text: `猎魔人：对方弃掉 ${tan.length} 张贪牌`, player: p, kind: 'card' });
         }
         return { ok: true };
       }
       case 'timeWolf': {
         const got = this.draw(p, 1);
         this.extraCards += 2;
-        this.log.push({ text: `蚀时狼妃：摸 ${got} 张，本回合还能再用 2 张牌`, player: p, kind: 'card' });
+        this.pushLog({ text: `蚀时狼妃：摸 ${got} 张，本回合还能再用 2 张牌`, player: p, kind: 'card' });
         return { ok: true };
       }
       case 'seer': {
@@ -967,24 +973,24 @@ export class Game {
             this.discard.push(f);
           }
         }
-        if (foxes.length) this.log.push({ text: '预言家：咒狐被展示，进入弃牌堆', player: p, kind: 'card' });
+        if (foxes.length) this.pushLog({ text: '预言家：咒狐被展示，进入弃牌堆', player: p, kind: 'card' });
         const names = this.hands[o].map((c) => cardName(c)).join('、') || '空';
-        this.log.push({ text: `预言家：对方手牌 ${names}`, player: p, kind: 'card' });
+        this.pushLog({ text: `预言家：对方手牌 ${names}`, player: p, kind: 'card' });
         const hasTan = this.hands[o].some((c) => CARD_BY_ID[c.defId].category === 'tan');
         const hasFox = this.hands[o].some((c) => c.defId === 'foxSpirit');
         if (!hasTan && !hasFox) {
-          this.log.push({ text: '预言家：对方没有贪牌也没有咒狐，本次不占出牌次数', player: p, kind: 'card' });
+          this.pushLog({ text: '预言家：对方没有贪牌也没有咒狐，本次不占出牌次数', player: p, kind: 'card' });
           return { ok: true, free: true };
         }
         return { ok: true };
       }
       case 'knight':
         this.knightDebuff[o] = 1;
-        this.log.push({ text: '骑士：对方下回合出贪牌会被无效', player: p, kind: 'card' });
+        this.pushLog({ text: '骑士：对方下回合出贪牌会被无效', player: p, kind: 'card' });
         return { ok: true };
       case 'crow':
         this.crowTax[o] = 2;
-        this.log.push({ text: '乌鸦：对方接下来两次出牌要先弃一张', player: p, kind: 'card' });
+        this.pushLog({ text: '乌鸦：对方接下来两次出牌要先弃一张', player: p, kind: 'card' });
         return { ok: true };
       case 'secretAdmirer': {
         let n = 0;
@@ -992,7 +998,7 @@ export class Game {
           if (this.board.convert(c.x, c.y, p)) n++;
         }
         this.lastTurnStones[o] = [];
-        this.log.push({ text: `暗恋者：把对方上回合的 ${n} 颗子变成自己的`, player: p, kind: 'card' });
+        this.pushLog({ text: `暗恋者：把对方上回合的 ${n} 颗子变成自己的`, player: p, kind: 'card' });
         return { ok: true };
       }
       case 'wildChild':
@@ -1087,16 +1093,16 @@ export class Game {
     for (let guard = 0; guard < 8; guard++) {
       const src = from === 'discard' ? this.discard : this.deck;
       if (src.length === 0) {
-        this.log.push({ text: from === 'discard' ? '弃牌堆是空的，无事发生' : '牌堆是空的，无事发生', player: p, kind: 'card' });
+        this.pushLog({ text: from === 'discard' ? '弃牌堆是空的，无事发生' : '牌堆是空的，无事发生', player: p, kind: 'card' });
         return;
       }
       const idx = Math.floor(this.rng() * src.length);
       const [card] = src.splice(idx, 1);
       const def = CARD_BY_ID[card.defId];
-      this.log.push({ text: `随机使用 ${def.name}`, player: p, kind: 'card' });
+      this.pushLog({ text: `随机使用 ${def.name}`, player: p, kind: 'card' });
       if (def.timing !== 'prePlace') {
         this.hands[p].push(card);
-        this.log.push({ text: `${def.name} 不能主动使用，加入手牌`, player: p, kind: 'card' });
+        this.pushLog({ text: `${def.name} 不能主动使用，加入手牌`, player: p, kind: 'card' });
         return;
       }
       const res = this.applyCard(def.id, p);
@@ -1109,7 +1115,7 @@ export class Game {
   private enterPlacing(): void {
     this.stonesLeft = this.basePlacement() + this.extraPlacement + this.placeBonus;
     this.phase = 'placing';
-    this.log.push({
+    this.pushLog({
       text: `${PLAYER_NAMES[this.current]}落子阶段，需落 ${this.stonesLeft} 子`,
       player: this.current,
     });
@@ -1138,7 +1144,7 @@ export class Game {
     if (this.knightDebuff[p] > 0) {
       if (!this.playedTanThisTurn) {
         const got = this.draw(other(p), 2);
-        this.log.push({ text: `骑士：对方没出贪牌，摸 ${got} 张`, player: other(p), kind: 'card' });
+        this.pushLog({ text: `骑士：对方没出贪牌，摸 ${got} 张`, player: other(p), kind: 'card' });
       }
       this.knightDebuff[p] = 0;
     }
@@ -1148,7 +1154,7 @@ export class Game {
     const bonus = this.scorer.settle(this.board, p);
     if (bonus > 0) {
       const got = this.draw(p, bonus);
-      this.log.push({ text: `达成 ${bonus} 条五子连线，摸 ${got} 张`, player: p, kind: 'card' });
+      this.pushLog({ text: `达成 ${bonus} 条五子连线，摸 ${got} 张`, player: p, kind: 'card' });
     }
 
     this.trimHand(p);
@@ -1178,7 +1184,7 @@ export class Game {
       const card = this.hands[p].pop();
       if (!card) break;
       this.discard.push(card);
-      this.log.push({ text: `手牌超过 ${HAND_LIMIT}，弃置 ${cardName(card)}`, player: p, kind: 'card' });
+      this.pushLog({ text: `手牌超过 ${HAND_LIMIT}，弃置 ${cardName(card)}`, player: p, kind: 'card' });
     }
   }
 

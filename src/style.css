@@ -742,3 +742,76 @@ button.card.back {
   .card-pop p { margin: 8px 0 0; font-size: 13px; line-height: 1.65; color: #d6c8b4; }
   .card-pop #pop-play { width: 100%; margin-top: 10px; padding: 8px; font-size: 14px; }
 }
+
+/* ---------- 手机端布局 v3：顶部贴顶、棋盘铺满、手牌沉底 ---------- */
+
+.top-banner { display: none; }
+
+@media (max-width: 820px) {
+  .shell {
+    height: 100dvh;
+    padding: 2px 4px;
+    gap: 4px;
+    justify-content: flex-start;
+  }
+
+  .hud { order: 0; }
+  .panel { order: 1; }
+
+  .mobile-tools {
+    order: 2;
+    position: static;
+    top: auto;
+    right: auto;
+    transform: none;
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 0 2px;
+    z-index: auto;
+  }
+  .mobile-tools button {
+    writing-mode: horizontal-tb;
+    padding: 4px 12px;
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  .board-col {
+    order: 3;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .board-wrap { padding: 2px; }
+
+  .hand-area { order: 4; width: 100%; max-width: none; }
+  .actionbar { order: 5; }
+  .pendingbar, .windowbar { order: 6; }
+
+  .top-banner {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 55;
+    padding: 8px 14px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #f0e2c8;
+    background: rgba(40, 31, 22, 0.97);
+    border-bottom: 1px solid rgba(217, 169, 76, 0.6);
+    transform: translateY(-110%);
+    transition: transform 0.22s ease;
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-banner.show { transform: translateY(0); }
+}

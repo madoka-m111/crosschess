@@ -126,7 +126,10 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
     canEnd: mine && game.canEndPlay(),
     winner: game.winner,
     last: game.lastPlacement,
-    log: game.log.slice(-60).map((e) => ({ text: e.text, player: e.player, kind: e.kind })),
+    log: game.log
+      .filter((e) => (e.round ?? 1) >= Math.max(1, game.round - 19))
+      .slice(-200)
+      .map((e) => ({ text: e.text, player: e.player, kind: e.kind })),
     you: game.hands[side].map((c) => ({
       uid: c.uid,
       id: c.defId,

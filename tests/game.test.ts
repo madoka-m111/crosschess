@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Game, accelerationForRound, HAND_LIMIT } from '../src/game.ts';
 import { SIZE } from '../src/board.ts';
 import { makeCard, CARD_BY_ID } from '../src/cards.ts';
+import { buildSnapshot } from '../src/protocol.ts';
 
 // 加速：第 11/21/31/41 轮起 +1/+2/+3/+4
 assert.equal(accelerationForRound(1), 0);
@@ -615,6 +616,17 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.crowTax[1], 1, '弃一张后税减一');
   assert.equal(g.hands[1].length, 0, '弃掉狼人，白痴作为响应打出');
   assert.equal(g.window, null, '响应结算完毕');
+}
+
+// 对局记录最多保留 20 轮
+{
+  const g = freshGame();
+  g.log = Array.from({ length: 60 }, (_, i) => ({ text: `r${i + 1}`, round: i + 1 }));
+  g.round = 60;
+  const snap = buildSnapshot(g, 0, 'TEST', true);
+  assert.equal(snap.log.length, 20, '只保留最近 20 轮');
+  assert.equal(snap.log[0].text, 'r41');
+  assert.equal(snap.log[19].text, 'r60');
 }
 
 console.log('game.test.ts 全部通过');
