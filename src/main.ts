@@ -298,10 +298,27 @@ function cardImage(id: string): string {
 }
 
 function cardTile(c: HandCard, responding = false): string {
-  const cls = ['hand-card', c.ok || responding ? '' : 'dim', previewUid === c.uid ? 'preview' : '', responding ? 'respond' : '']
+  const hd = handDiscardInfo();
+  const cls = [
+    'hand-card',
+    c.ok || responding ? '' : 'dim',
+    previewUid === c.uid ? 'preview' : '',
+    responding ? 'respond' : '',
+    hd && hd.set.has(c.uid) ? 'discardable' : '',
+  ]
     .filter(Boolean)
     .join(' ');
   return `<button class="${cls}" data-uid="${c.uid}" title="${c.n}"><img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
+}
+
+const HAND_DISCARD_EFFECTS = new Set(['trim-hand', 'crow-discard', 'crow-respond']);
+
+/** 当前待选择是不是“从自己手牌里弃牌”，这种直接在手上点。 */
+function handDiscardInfo(): { set: Set<number>; remain: number } | null {
+  const pd = snap?.pending;
+  if (!pd || !pd.you || !pd.effect) return null;
+  if (!HAND_DISCARD_EFFECTS.has(pd.effect)) return null;
+  return { set: new Set(pd.cards.map((c) => c.uid)), remain: pd.max };
 }
 
 /** 对局记录里把牌名变成可点击的按钮。 */
@@ -582,8 +599,12 @@ function render(): void {
   el.btnEnd.hidden = !snap.canEnd;
 
   const pd = snap.pending;
-  el.pendingbar.classList.toggle('card-choice', !!pd && (pd.kind === 'enemyCards' || pd.kind === 'ownCards'));
-  if (pd && pd.you && snap.oppConnected) {
+  const handDiscard = handDiscardInfo();
+  el.pendingbar.classList.toggle(
+    'card-choice',
+    !handDiscard && !!pd && (pd.kind === 'enemyCards' || pd.kind === 'ownCards'),
+  );
+  if (pd && pd.you && snap.oppConnected && !handDiscard) {
     el.pendingbar.hidden = false;
     el.pendingPrompt.textContent = pd.prompt;
     el.pendingCount.textContent = `已选 ${selection.length}/${pd.max}`;
@@ -641,7 +662,10 @@ function render(): void {
     el.banner.classList.remove('show');
   }
 
-  const hint = !snap.oppConnected
+  const hdHint = handDiscardInfo();
+  const hint = hdHint
+    ? `点手牌选中再看效果，再点一次弃掉（还需 ${hdHint.remain} 张）`
+    : !snap.oppConnected
     ? snap.waiting
       ? TRANSPORT === 'peer'
         ? '把链接发给朋友；直连房间需要房主一直开着页面'
@@ -815,6 +839,24 @@ el.handStrip.addEventListener('click', (ev) => {
   const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-uid]');
   if (!btn || !snap) return;
   const uid = Number(btn.dataset.uid);
+
+  const hd = handDiscardInfo();
+  if (hd) {
+    if (!hd.set.has(uid)) {
+      showToast('这张牌不能弃');
+      return;
+    }
+    if (previewUid === uid) {
+      previewUid = null;
+      hideCardPop();
+      room?.choose([uid]);
+      return;
+    }
+    previewUid = uid;
+    if (isMobileView()) showCardPop(uid);
+    render();
+    return;
+  }
 
   if (snap.pending) {
     showToast('请先在下方完成选择');
@@ -992,7 +1034,10 @@ el.popPlay.addEventListener('click', () => {
   const uid = Number(el.popPlay.dataset.uid);
   if (!Number.isFinite(uid)) return;
   hideCardPop();
-  room?.playCard(uid);
+  previewUid = null;
+  const hd = handDiscardInfo();
+  if (hd && hd.set.has(uid)) room?.choose([uid]);
+  else room?.playCard(uid);
 });
 document.querySelector('#pop-close')!.addEventListener('click', hideCardPop);
 

@@ -435,6 +435,10 @@ function give(g: Game, id: string, times = 1): void {
     if (!empties.length) break;
     const pick = empties[Math.floor(Math.random() * empties.length)];
     assert.equal(g.place(pick.x, pick.y), true);
+    while (g.pending && g.pending.effect === 'trim-hand') {
+      const pd = g.pending;
+      g.choose(g.hands[pd.player].slice(0, pd.max).map((c) => c.uid));
+    }
     assert.ok(g.hands[0].length <= 12, '回合中手牌可能临时超上限');
     assert.ok(g.hands[1].length <= 12);
   }

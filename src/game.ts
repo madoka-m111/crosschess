@@ -908,7 +908,23 @@ export class Game {
           this.discard.push(card);
           n++;
         }
+        if (n === 0) return { ok: false, msg: '请选择要弃掉的牌' };
         this.pushLog({ text: `弃掉 ${n} 张手牌`, player: p, kind: 'card' });
+        const excess = this.hands[p].length - HAND_LIMIT;
+        if (excess > 0) {
+          // 还没弃够，继续让玩家选
+          this.pending = {
+            player: p,
+            kind: 'ownCards',
+            prompt: `手牌超过 ${HAND_LIMIT} 张，再选择 ${excess} 张弃掉`,
+            min: 1,
+            max: excess,
+            effect: 'trim-hand',
+            stage: 1,
+            data: { winLine },
+          };
+          return { ok: true };
+        }
         this.finishSettle(p, winLine);
         return { ok: true };
       }
@@ -1208,7 +1224,7 @@ export class Game {
         player: p,
         kind: 'ownCards',
         prompt: `手牌超过 ${HAND_LIMIT} 张，请选择 ${excess} 张弃掉`,
-        min: excess,
+        min: 1,
         max: excess,
         effect: 'trim-hand',
         stage: 1,

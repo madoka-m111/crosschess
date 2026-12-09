@@ -12,6 +12,8 @@ export interface PendingView {
   prompt: string;
   min: number;
   max: number;
+  /** 效果名，例如 trim-hand / crow-discard / crow-respond。 */
+  effect?: string;
   you: boolean;
   hidden: boolean;
   stones: { x: number; y: number }[];
@@ -81,6 +83,7 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
         prompt: pd.prompt,
         min: pd.min,
         max: pd.max,
+        effect: pd.effect,
         you: pd.player === side,
         hidden: pd.hidden === true,
         stones: pd.player === side ? game.optionCoords(pd.kind, pd.player) : [],

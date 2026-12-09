@@ -876,3 +876,13 @@ canvas { -webkit-touch-callout: none; }
   /* 记录 / 规则 / 图鉴：左、中、右分布，按钮尺寸不变 */
   .mobile-tools { justify-content: space-between; width: 100%; }
 }
+
+/* 弃牌选择：直接在手上点，第一次看效果，第二次弃掉 */
+.hand-card.discardable {
+  outline: 2px solid #b5453a;
+  outline-offset: 1px;
+  box-shadow: 0 0 12px rgba(181, 69, 58, 0.55);
+}
+.hand-card.discardable.preview {
+  transform: translateY(-6px);
+}
