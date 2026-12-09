@@ -15,7 +15,7 @@ app.innerHTML = `
         <h1>狼人杀十子棋</h1>
         <span class="sub">15×15 · 十子连线 · 牌组对战</span>
       </div>
-      <div class="hud">
+      <div class="hud" id="hud">
         <span class="turn-dot black" id="turn-dot"></span>
         <span class="who" id="who">未进入房间</span>
         <span class="meta" id="meta"></span>
@@ -43,7 +43,7 @@ app.innerHTML = `
         <div class="pending-list" id="window-list"></div>
         <button id="window-pass">放弃响应</button>
       </div>
-      <div class="panel">
+      <div class="panel" id="opp-panel">
         <h3>对手</h3>
         <div class="opp-info" id="opp-info">未连接</div>
       </div>
@@ -61,7 +61,7 @@ app.innerHTML = `
     </aside>
     <main>
       <div class="board-col">
-        <div class="board-wrap">
+        <div class="board-wrap" id="board-wrap">
           <canvas id="board" width="660" height="660"></canvas>
           <div class="banner" id="banner">
             <div>
@@ -113,6 +113,15 @@ app.innerHTML = `
       <div class="modal-body" id="modal-body"></div>
     </div>
   </div>
+  <div class="card-pop" id="card-pop" hidden>
+    <div class="pop-head">
+      <b id="pop-name"></b>
+      <span id="pop-cat"></span>
+      <button id="pop-close" aria-label="关闭">×</button>
+    </div>
+    <p id="pop-text"></p>
+    <button class="primary" id="pop-play" hidden>打出这张牌</button>
+  </div>
   <div class="mobile-tools" id="mobile-tools">
     <button id="m-log">记录</button>
     <button id="m-rules">规则</button>
@@ -148,6 +157,16 @@ const el = {
   tipCat: document.querySelector<HTMLElement>('#tip-cat')!,
   tipText: document.querySelector<HTMLElement>('#tip-text')!,
   oppInfo: document.querySelector<HTMLElement>('#opp-info')!,
+  hud: document.querySelector<HTMLElement>('#hud')!,
+  oppPanel: document.querySelector<HTMLElement>('#opp-panel')!,
+  boardWrap: document.querySelector<HTMLElement>('#board-wrap')!,
+  boardCol: document.querySelector<HTMLElement>('.board-col')!,
+  handArea: document.querySelector<HTMLElement>('#hand-area')!,
+  cardPop: document.querySelector<HTMLElement>('#card-pop')!,
+  popName: document.querySelector<HTMLElement>('#pop-name')!,
+  popCat: document.querySelector<HTMLElement>('#pop-cat')!,
+  popText: document.querySelector<HTMLElement>('#pop-text')!,
+  popPlay: document.querySelector<HTMLButtonElement>('#pop-play')!,
   modal: document.querySelector<HTMLElement>('#modal')!,
   modalTitle: document.querySelector<HTMLElement>('#modal-title')!,
   modalBody: document.querySelector<HTMLElement>('#modal-body')!,  countOpp: document.querySelector<HTMLElement>('#count-opp')!,
@@ -181,6 +200,68 @@ let previewUid: number | null = null;
 let modalKind: 'rules' | 'cards' | 'log' | 'card' | null = null;
 
 const isMobileView = (): boolean => window.matchMedia('(max-width: 820px)').matches;
+
+let popUid: number | null = null;
+
+/** 手机端：按剩余高度算棋盘边长，保证一屏放下。 */
+function layoutMobile(): void {
+  if (!isMobileView()) {
+    el.boardWrap.style.width = '';
+    el.boardWrap.style.height = '';
+    return;
+  }
+  const visible = [el.hud, el.oppPanel, el.handArea, el.actionbar, el.pendingbar, el.windowbar].filter(
+    (n) => n && !n.hidden,
+  );
+  const reserved = visible.reduce((sum, n) => sum + n.offsetHeight, 0) + 48;
+  const availH = window.innerHeight - reserved;
+  const availW = el.boardCol.clientWidth;
+  const size = Math.max(150, Math.min(availW, availH));
+  el.boardWrap.style.width = `${Math.floor(size)}px`;
+  el.boardWrap.style.height = `${Math.floor(size)}px`;
+}
+
+/** 手机端：手牌太多时用负边距叠起来，保证不溢出屏幕。 */
+function layoutHandOverlap(): void {
+  const cards = Array.from(el.handStrip.children).filter(
+    (n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains('hand-card'),
+  );
+  for (const c of cards) {
+    c.style.marginLeft = '';
+    c.style.zIndex = '';
+  }
+  if (!isMobileView() || cards.length < 2) return;
+  const gap = 6;
+  const avail = el.handStrip.clientWidth - 12;
+  const cw = cards[0].offsetWidth;
+  const total = cards.length * cw + (cards.length - 1) * gap;
+  if (total <= avail) return;
+  const overlap = Math.min((total - avail) / (cards.length - 1), cw - 22);
+  cards.forEach((c, i) => {
+    if (i === 0) return;
+    c.style.marginLeft = `-${overlap.toFixed(1)}px`;
+    c.style.zIndex = String(i);
+  });
+}
+
+function showCardPop(uid: number): void {
+  const card = snap?.you.find((c) => c.uid === uid);
+  const def = card ? CARD_BY_ID[card.id] : undefined;
+  if (!card || !def) return;
+  popUid = uid;
+  el.popName.textContent = def.name;
+  el.popCat.textContent = `${CATEGORY_NAMES[def.category]}牌`;
+  el.popCat.className = `pop-cat ${def.category}`;
+  el.popText.textContent = def.text;
+  el.popPlay.hidden = !card.ok;
+  el.popPlay.dataset.uid = String(uid);
+  el.cardPop.hidden = false;
+}
+
+function hideCardPop(): void {
+  popUid = null;
+  el.cardPop.hidden = true;
+}
 
 function logRowsHtml(s: Snapshot): string {
   return s.log
@@ -434,6 +515,10 @@ function render(): void {
     el.banner.classList.remove('show');
     el.log.innerHTML = '<div class="row">等对手进来后随机决定先后手并发牌</div>';
     el.hint.textContent = '把链接发给朋友，他进来后自动开局';
+    requestAnimationFrame(() => {
+      layoutMobile();
+      layoutHandOverlap();
+    });
     return;
   }
 
@@ -557,6 +642,12 @@ function render(): void {
               ? '轮到你：点击交叉点落子'
               : '等对手落子';
   el.hint.textContent = hint;
+
+  if (popUid !== null && !snap.you.some((c) => c.uid === popUid)) hideCardPop();
+  requestAnimationFrame(() => {
+    layoutMobile();
+    layoutHandOverlap();
+  });
 }
 
 function boardPos(ev: MouseEvent): { x: number; y: number } | null {
@@ -583,6 +674,7 @@ canvas.addEventListener('mouseleave', () => {
 });
 
 canvas.addEventListener('click', (ev) => {
+  hideCardPop();
   const pos = boardPos(ev);
   if (!pos) return;
 
@@ -688,11 +780,16 @@ el.handStrip.addEventListener('click', (ev) => {
     return;
   }
 
-  // 手机端：点一下直接弹出卡牌介绍，可从弹窗里打出，避免两段点击
+  // 手机端：点一下弹小窗，再点同一张才打出
   if (isMobileView() && !(snap.window && snap.window.you)) {
-    const mobileCard = snap.you.find((c) => c.uid === uid);
-    if (!mobileCard) return;
-    openCardDetail(mobileCard.id, mobileCard.ok ? uid : undefined);
+    if (popUid === uid) {
+      const card = snap.you.find((c) => c.uid === uid);
+      hideCardPop();
+      if (card?.ok) room?.playCard(uid);
+      else showToast('现在还不能出这张牌');
+      return;
+    }
+    showCardPop(uid);
     return;
   }
 
@@ -836,6 +933,25 @@ el.log.addEventListener('click', (ev) => {
 document.querySelector('#m-log')!.addEventListener('click', openLog);
 document.querySelector('#m-rules')!.addEventListener('click', () => openGuide('rules'));
 document.querySelector('#m-cards')!.addEventListener('click', () => openGuide('cards'));
+
+el.popPlay.addEventListener('click', () => {
+  const uid = Number(el.popPlay.dataset.uid);
+  if (!Number.isFinite(uid)) return;
+  hideCardPop();
+  room?.playCard(uid);
+});
+document.querySelector('#pop-close')!.addEventListener('click', hideCardPop);
+
+window.addEventListener('resize', () => {
+  layoutMobile();
+  layoutHandOverlap();
+});
+window.addEventListener('orientationchange', () => {
+  window.setTimeout(() => {
+    layoutMobile();
+    layoutHandOverlap();
+  }, 200);
+});
 
 el.modalBody.addEventListener('click', (ev) => {
   const play = (ev.target as HTMLElement).closest<HTMLElement>('[data-play-uid]');
