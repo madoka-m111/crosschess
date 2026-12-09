@@ -682,7 +682,7 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.hands[1].some((c) => c.defId === 'undeadKnight'), true, '恶灵骑士没用掉');
 }
 
-// 纯白之女：把对方本回合落下的所有子变成自己的，且达成方不能反用
+// 纯白之女：转化对方本回合全部落子；转化后连成十连会开启新一轮判定
 {
   const g = freshGame();
   g.current = 0;
@@ -692,18 +692,29 @@ function give(g: Game, id: string, times = 1): void {
   g.hands[0] = [makeCard('whiteLady')];
   for (let x = 0; x < 10; x++) assert.equal(g.place(x, 0), true);
   assert.ok(g.window, '达成十连后开判定窗口');
-  const wl = g.hands[1][0].uid;
-  assert.equal(g.respond(wl).ok, true);
+  // 窗口刚开时，达成方 0 手里也有纯白之女，但不允许使用
   assert.equal(
     g.reactionCards(0).some((c) => c.defId === 'whiteLady'),
     false,
-    '达成方不能反用纯白之女',
+    '同一窗口内，达成方不能反用纯白之女',
   );
-  const casterWl = g.hands[0][0].uid;
-  assert.equal(g.respond(casterWl).ok, false, '达成方用纯白之女会被拒绝');
-  g.respond(null);
+
+  const wl = g.hands[1][0].uid;
+  assert.equal(g.respond(wl).ok, true);
   for (let x = 0; x < 10; x++) assert.equal(g.board.get(x, 0), 1, '本回合的 10 颗子全部易主');
-  assert.notEqual(g.phase, 'over', '连线被化解，对局继续');
+
+  // 转化后 1 连成十连 → 开启新一轮判定，此时 0 成为「未达成方」
+  assert.ok(g.window, '转化后应开启新的判定窗口');
+  assert.equal(g.window?.caster, 1, '新一轮由转化方作为达成方');
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'whiteLady'),
+    true,
+    '新一轮判定里对方可以用纯白之女反制',
+  );
+  const backWl = g.hands[0].find((c) => c.defId === 'whiteLady')!.uid;
+  assert.equal(g.respond(backWl).ok, true, '反制成功');
+  assert.equal(g.winner, 0, '棋子被转回去，原达成方获胜');
+  for (let x = 0; x < 10; x++) assert.equal(g.board.get(x, 0), 0, '棋子又回到 0 名下');
 }
 
 // 旧连线不会每回合重复触发判定窗口

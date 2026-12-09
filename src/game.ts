@@ -149,6 +149,9 @@ export class Game {
 
   /** 判定窗口里需要逐个结算的效果队列。 */
   private judgeQueue: { kind: 'hunter' | 'bomber' | 'whiteLady'; player: Player }[] = [];
+  /** 纯白之女这一轮转化出来的棋子坐标，用来判断是否形成新的十字连线。 */
+  private judgeConverted: Coord[] = [];
+  private judgeConvertedBy: Player | null = null;
   private judgeCaster: Player | null = null;
   private judgeProtected: Player[] = [];
 
@@ -635,6 +638,24 @@ export class Game {
     this.pumpJudge();
   }
 
+  private openJudgeWindow(p: Player): void {
+    this.phase = 'window';
+    this.judgeConverted = [];
+    this.judgeConvertedBy = null;
+    this.window = {
+      kind: 'judge',
+      caster: p,
+      priority: other(p),
+      passes: 0,
+      stack: [],
+      triggerCardId: '',
+      triggerCard: null,
+      eliminating: true,
+      prompt: `${PLAYER_NAMES[p]}达成十字连线，判定窗口开启`,
+    };
+    this.advanceWindow();
+  }
+
   /** 逐个结算判定窗口里的效果，需要选目标的会挂起等玩家操作。 */
   private pumpJudge(): void {
     while (this.judgeQueue.length > 0) {
@@ -668,6 +689,22 @@ export class Game {
       };
       return;
     }
+    // 纯白之女转化后，如果转化出来的子让转化方连成十连，就进入新一轮判定
+    if (this.judgeConvertedBy !== null && this.judgeConverted.length > 0) {
+      const owner = this.judgeConvertedBy;
+      const converted = [...this.judgeConverted];
+      const set = new Set(converted.map((c) => keyOf(c.x, c.y)));
+      const formed = this.board.winRuns(owner).some((r) => r.cells.some((c) => set.has(keyOf(c.x, c.y))));
+      this.judgeConverted = [];
+      this.judgeConvertedBy = null;
+      if (formed) {
+        // 这一轮转化出来的棋子，就算作新达成方“本回合落的子”
+        this.lastTurnStones[owner] = converted;
+        this.judgeCaster = null;
+        this.openJudgeWindow(owner);
+        return;
+      }
+    }
     const caster = this.judgeCaster;
     this.judgeCaster = null;
     if (caster !== null) this.finishJudgement(caster);
@@ -694,9 +731,13 @@ export class Game {
     if (caster === null) return;
     let n = 0;
     for (const c of this.lastTurnStones[caster]) {
-      if (this.board.convert(c.x, c.y, player)) n++;
+      if (this.board.convert(c.x, c.y, player)) {
+        n++;
+        this.judgeConverted.push({ x: c.x, y: c.y });
+      }
     }
     this.lastTurnStones[caster] = [];
+    if (n > 0) this.judgeConvertedBy = player;
     this.pushLog({ text: `纯白之女：把 ${PLAYER_NAMES[caster]} 本回合的 ${n} 颗子变成自己的`, player, kind: 'card' });
   }
 
@@ -1247,19 +1288,7 @@ export class Game {
   /** 回合结算的后半段：胜负、额外回合、换手。 */
   private finishSettle(p: Player, winLine: boolean): void {
     if (winLine) {
-      this.phase = 'window';
-      this.window = {
-        kind: 'judge',
-        caster: p,
-        priority: other(p),
-        passes: 0,
-        stack: [],
-        triggerCardId: '',
-        triggerCard: null,
-        eliminating: true,
-        prompt: `${PLAYER_NAMES[p]}达成十字连线，判定窗口开启`,
-      };
-      this.advanceWindow();
+      this.openJudgeWindow(p);
       return;
     }
 
