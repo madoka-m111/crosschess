@@ -12,3 +12,5 @@ Thumbs.db
 .DS_Store
 tools/
 crosschess/
+demo.log
+*.log
