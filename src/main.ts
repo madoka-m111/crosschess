@@ -96,11 +96,11 @@ app.innerHTML = `
     <div class="lobby-card">
       <h1>狼人杀十子棋</h1>
       <p class="sub">开一个房间，把链接发给朋友，两边同时在线就能下。</p>
-      <button class="primary" id="create">创建房间</button>
+      <button type="button" class="primary" id="create">创建房间</button>
       <div class="or">或者加入朋友的房间</div>
       <div class="join-row">
         <input id="code-input" maxlength="4" placeholder="房间码" autocomplete="off" />
-        <button id="join">加入</button>
+        <button type="button" id="join">加入</button>
       </div>
       <div class="lobby-links">
         <button id="lobby-rules">查看规则</button>
