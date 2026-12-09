@@ -275,7 +275,7 @@ function showCardPop(uid: number): void {
   el.popText.textContent = def.text;
   const hd = handDiscardInfo();
   if (hd) {
-    el.popHint.textContent = '再点一次这张牌丢弃';
+    el.popHint.textContent = `${hd.reason}，再点一次丢弃`;
     el.popPlay.textContent = '丢弃这张牌';
     el.popPlay.hidden = !hd.set.has(uid) || !snap?.oppConnected;
   } else {
@@ -326,11 +326,17 @@ function cardTile(c: HandCard, responding = false): string {
 const HAND_DISCARD_EFFECTS = new Set(['trim-hand', 'crow-discard', 'crow-respond']);
 
 /** 当前待选择是不是“从自己手牌里弃牌”，这种直接在手上点。 */
-function handDiscardInfo(): { set: Set<number>; remain: number } | null {
+function handDiscardInfo(): { set: Set<number>; remain: number; reason: string } | null {
   const pd = snap?.pending;
   if (!pd || !pd.you || !pd.effect) return null;
   if (!HAND_DISCARD_EFFECTS.has(pd.effect)) return null;
-  return { set: new Set(pd.cards.map((c) => c.uid)), remain: pd.max };
+  const reason =
+    pd.effect === 'trim-hand'
+      ? '手牌超过 7 张'
+      : pd.effect === 'crow-discard'
+        ? '乌鸦征税：出牌前必须先弃一张'
+        : '乌鸦征税：响应前必须先弃一张';
+  return { set: new Set(pd.cards.map((c) => c.uid)), remain: pd.max, reason };
 }
 
 /** 对局记录里把牌名变成可点击的按钮。 */
@@ -677,7 +683,7 @@ function render(): void {
 
   const hdHint = handDiscardInfo();
   const hint = hdHint
-    ? `点手牌选中再看效果，再点一次弃掉（还需 ${hdHint.remain} 张）`
+    ? `${hdHint.reason}，再点一次弃掉（还需 ${hdHint.remain} 张）`
     : !snap.oppConnected
     ? snap.waiting
       ? TRANSPORT === 'peer'
@@ -696,7 +702,7 @@ function render(): void {
           ? ''
           : snap.phase === 'play'
             ? yours
-              ? '出牌阶段：点手牌出牌，或摸一张，也可以直接进入落子'
+              ? '出牌阶段：打出一张牌或摸一张牌后，才能进入落子'
               : '等对手出牌'
             : myTurn()
               ? '轮到你：点击交叉点落子'

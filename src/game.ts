@@ -361,7 +361,7 @@ export class Game {
       this.pending = {
         player: this.current,
         kind: 'ownCards',
-        prompt: '乌鸦：先弃一张牌，再打出这张',
+        prompt: '乌鸦征税：出牌前必须先弃一张，再打出这张',
         min: 1,
         max: 1,
         effect: 'crow-discard',
@@ -511,7 +511,7 @@ export class Game {
       this.pending = {
         player: w.priority,
         kind: 'ownCards',
-        prompt: '乌鸦：先弃一张牌，再打出这张术牌',
+        prompt: '乌鸦征税：响应前必须先弃一张，再打出这张术牌',
         min: 1,
         max: 1,
         effect: 'crow-respond',
@@ -932,7 +932,7 @@ export class Game {
         const [card] = this.hands[p].splice(i, 1);
         this.discard.push(card);
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
-        this.pushLog({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `乌鸦征税：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.playCard(Number(pd.data.uid), true);
       }
       case 'crow-respond': {
@@ -942,7 +942,7 @@ export class Game {
         const [card] = this.hands[p].splice(i, 1);
         this.discard.push(card);
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
-        this.pushLog({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `乌鸦征税：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.respond(Number(pd.data.uid), true);
       }
       case 'trim-hand': {
@@ -956,7 +956,7 @@ export class Game {
           names.push(cardName(card));
         }
         if (names.length === 0) return { ok: false, msg: '请选择要弃掉的牌' };
-        this.pushLog({ text: `弃掉 ${names.join('、')}`, player: p, kind: 'card' });
+        this.pushLog({ text: `手牌超过 ${HAND_LIMIT} 张：弃掉 ${names.join('、')}`, player: p, kind: 'card' });
         const excess = this.hands[p].length - HAND_LIMIT;
         if (excess > 0) {
           // 还没弃够，继续让玩家选
