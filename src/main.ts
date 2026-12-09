@@ -334,8 +334,8 @@ function handDiscardInfo(): { set: Set<number>; remain: number; reason: string }
     pd.effect === 'trim-hand'
       ? '手牌超过 7 张'
       : pd.effect === 'crow-discard'
-        ? '乌鸦征税：出牌前必须先弃一张'
-        : '乌鸦征税：响应前必须先弃一张';
+        ? '乌鸦诅咒：出牌前必须先弃一张'
+        : '乌鸦诅咒：响应前必须先弃一张';
   return { set: new Set(pd.cards.map((c) => c.uid)), remain: pd.max, reason };
 }
 

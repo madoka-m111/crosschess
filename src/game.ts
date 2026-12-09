@@ -361,7 +361,7 @@ export class Game {
       this.pending = {
         player: this.current,
         kind: 'ownCards',
-        prompt: '乌鸦征税：出牌前必须先弃一张，再打出这张',
+        prompt: '乌鸦诅咒：出牌前必须先弃一张，再打出这张',
         min: 1,
         max: 1,
         effect: 'crow-discard',
@@ -443,7 +443,7 @@ export class Game {
   reactionCards(player: Player): CardInstance[] {
     const w = this.window;
     if (!w) return [];
-    // 被乌鸦征税且只剩一张牌时，无法使用任何牌
+    // 被乌鸦诅咒且只剩一张牌时，无法使用任何牌
     if (this.crowTax[player] > 0 && this.hands[player].length <= 1) return [];
     const ids = this.reactionIds(w.kind, w.eliminating);
     const top = w.stack[w.stack.length - 1];
@@ -511,7 +511,7 @@ export class Game {
       this.pending = {
         player: w.priority,
         kind: 'ownCards',
-        prompt: '乌鸦征税：响应前必须先弃一张，再打出这张术牌',
+        prompt: '乌鸦诅咒：响应前必须先弃一张，再打出这张术牌',
         min: 1,
         max: 1,
         effect: 'crow-respond',
@@ -932,7 +932,7 @@ export class Game {
         const [card] = this.hands[p].splice(i, 1);
         this.discard.push(card);
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
-        this.pushLog({ text: `乌鸦征税：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `乌鸦诅咒：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.playCard(Number(pd.data.uid), true);
       }
       case 'crow-respond': {
@@ -942,7 +942,7 @@ export class Game {
         const [card] = this.hands[p].splice(i, 1);
         this.discard.push(card);
         this.crowTax[p] = Math.max(0, this.crowTax[p] - 1);
-        this.pushLog({ text: `乌鸦征税：弃置 ${cardName(card)}`, player: p, kind: 'card' });
+        this.pushLog({ text: `乌鸦诅咒：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.respond(Number(pd.data.uid), true);
       }
       case 'trim-hand': {
