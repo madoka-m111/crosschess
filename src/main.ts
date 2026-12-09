@@ -207,6 +207,7 @@ const isMobileView = (): boolean => window.matchMedia('(max-width: 820px)').matc
 let popUid: number | null = null;
 let leavingRoom = false;
 let lastLogKey = '';
+let lastStartedAt = 0;
 let lastRoomCode = '';
 let bannerTimer = 0;
 
@@ -283,7 +284,9 @@ function logRowsHtml(s: Snapshot): string {
   return s.log
     .map((entry) => {
       const cls = entry.kind === 'win' ? 'win' : entry.kind === 'card' ? 'card' : entry.player === s.side ? 'self' : '';
-      return `<div class="row ${cls}">${logHtml(entry.text)}</div>`;
+      // 开局那条记录补上“本局你是黑/白方”，每个玩家看到的不一样
+      const note = entry.kind === 'start' ? `（本局你是${PLAYER_NAMES[s.side]}）` : '';
+      return `<div class="row ${cls}">${logHtml(entry.text)}${note}</div>`;
     })
     .join('');
 }
@@ -531,6 +534,8 @@ function render(): void {
     el.banner.classList.remove('show');
     el.log.innerHTML = '<div class="row">等对手进来后随机决定先后手并发牌</div>';
     el.hint.textContent = '把链接发给朋友，他进来后自动开局';
+    lastRoomCode = snap.code;
+    lastLogKey = '';
     relayout();
     return;
   }
@@ -661,13 +666,20 @@ function render(): void {
               : '等对手落子';
   el.hint.textContent = hint;
 
-  // 顶部临时提示：只显示本次新写入记录里的最新一条
+  // 顶部临时提示：开局先报阵营，之后报最新一条记录
   const newest = snap.log[snap.log.length - 1];
   const key = newest ? `${snap.log.length}|${newest.text}` : '';
-  if (isMobileView() && newest && key !== lastLogKey && lastLogKey && snap.code === lastRoomCode) {
+  const startedAt = snap.startedAt ?? 0;
+  if (isMobileView() && startedAt && !snap.waiting && startedAt !== lastStartedAt) {
+    showTopBanner(`本局你是${PLAYER_NAMES[snap.side]}${snap.current === snap.side ? '，你先手' : ''}`);
+    lastStartedAt = startedAt;
+    lastLogKey = key;
+  } else if (isMobileView() && newest && key !== lastLogKey && lastLogKey && snap.code === lastRoomCode) {
     showTopBanner(newest.player !== undefined ? `${PLAYER_NAMES[newest.player]} · ${newest.text}` : newest.text);
+    lastLogKey = key;
+  } else {
+    lastLogKey = key;
   }
-  lastLogKey = key;
   lastRoomCode = snap.code;
 
   if (popUid !== null && !snap.you.some((c) => c.uid === popUid)) hideCardPop();

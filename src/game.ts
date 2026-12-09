@@ -8,7 +8,7 @@ export type Phase = 'turnStart' | 'play' | 'placing' | 'window' | 'over';
 export interface LogEntry {
   text: string;
   player?: Player;
-  kind?: 'info' | 'card' | 'win';
+  kind?: 'info' | 'card' | 'win' | 'start';
   /** 记录发生时的轮次，用来裁剪对局记录。 */
   round?: number;
 }
@@ -114,6 +114,8 @@ export class Game {
   phase: Phase = 'turnStart';
   /** 是否已经发牌开局（双方到齐后才置为 true）。 */
   started = false;
+  /** 开局时间戳，用来区分“新开一局”。 */
+  startedAt = 0;
   winner: Player | 'draw' | null = null;
   lastPlacement: Coord | null = null;
   log: LogEntry[] = [];
@@ -164,6 +166,7 @@ export class Game {
 
   start(): void {
     this.started = true;
+    this.startedAt = Date.now();
     this.board = new Board();
     this.scorer.reset();
     this.deck = CARDS.flatMap((def) => Array.from({ length: def.copies }, () => makeCard(def.id)));
@@ -188,7 +191,7 @@ export class Game {
     this.current = this.firstPlayer;
     this.draw(this.firstPlayer, 4);
     this.draw(other(this.firstPlayer), 6);
-    this.pushLog({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 4 张 / 后手 6 张`, kind: 'info' });
+    this.pushLog({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 4 张 / 后手 6 张`, kind: 'start' });
     this.beginTurn();
   }
 

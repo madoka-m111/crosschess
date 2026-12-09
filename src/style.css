@@ -871,3 +871,8 @@ canvas { -webkit-touch-callout: none; }
 @media (max-width: 820px) {
   .mobile-tools { width: 100%; }
 }
+
+@media (max-width: 820px) {
+  /* 记录 / 规则 / 图鉴：左、中、右分布，按钮尺寸不变 */
+  .mobile-tools { justify-content: space-between; width: 100%; }
+}
