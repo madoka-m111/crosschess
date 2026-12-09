@@ -895,6 +895,20 @@ export class Game {
         this.pushLog({ text: `乌鸦：弃置 ${cardName(card)}`, player: p, kind: 'card' });
         return this.respond(Number(pd.data.uid), true);
       }
+      case 'trim-hand': {
+        const winLine = pd.data.winLine === true;
+        let n = 0;
+        for (const uid of sel) {
+          const i = this.hands[p].findIndex((c) => c.uid === uid);
+          if (i < 0) continue;
+          const [card] = this.hands[p].splice(i, 1);
+          this.discard.push(card);
+          n++;
+        }
+        this.pushLog({ text: `弃掉 ${n} 张手牌`, player: p, kind: 'card' });
+        this.finishSettle(p, winLine);
+        return { ok: true };
+      }
       case 'judge-hunter': {
         const caster = other(p);
         const prot = this.judgeProtected;
@@ -944,7 +958,10 @@ export class Game {
         this.extraPlacement += 4;
         return { ok: true };
       case 'wolfWitch':
-        this.wolfWitchTurns[p] = 3;
+        // 当前回合立即 +2 子，之后两个回合继续 +2
+        this.extraPlacement += 2;
+        this.wolfWitchTurns[p] = 2;
+        this.log.push({ text: '狼巫：本回合立即额外落 2 子，之后两回合继续', player: p, kind: 'card' });
         return { ok: true };
       case 'cupid':
         this.cupidTurns[p] = 2;
@@ -1181,8 +1198,27 @@ export class Game {
       this.pushLog({ text: `达成 ${bonus} 条五子连线，摸 ${got} 张`, player: p, kind: 'card' });
     }
 
-    this.trimHand(p);
+    // 手牌超上限时由玩家自己选要弃哪些牌
+    const excess = this.hands[p].length - HAND_LIMIT;
+    if (excess > 0) {
+      this.pending = {
+        player: p,
+        kind: 'ownCards',
+        prompt: `手牌超过 ${HAND_LIMIT} 张，请选择 ${excess} 张弃掉`,
+        min: excess,
+        max: excess,
+        effect: 'trim-hand',
+        stage: 1,
+        data: { winLine },
+      };
+      return;
+    }
 
+    this.finishSettle(p, winLine);
+  }
+
+  /** 回合结算的后半段：胜负、额外回合、换手。 */
+  private finishSettle(p: Player, winLine: boolean): void {
     if (winLine) {
       this.phase = 'window';
       this.window = {
@@ -1201,15 +1237,6 @@ export class Game {
     }
 
     this.continueAfterTurn(p);
-  }
-
-  private trimHand(p: Player): void {
-    while (this.hands[p].length > HAND_LIMIT) {
-      const card = this.hands[p].pop();
-      if (!card) break;
-      this.discard.push(card);
-      this.pushLog({ text: `手牌超过 ${HAND_LIMIT}，弃置 ${cardName(card)}`, player: p, kind: 'card' });
-    }
   }
 
   // ---------- 查询 ----------

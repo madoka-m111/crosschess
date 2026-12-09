@@ -38,7 +38,7 @@ export const CARDS: readonly CardDef[] = [
   { id: 'prince', name: '定序王子', category: 'yi', copies: 2, timing: 'prePlace', text: '本次落子后额外获得一个回合。' },
   { id: 'timeWolf', name: '蚀时狼妃', category: 'tan', copies: 2, timing: 'prePlace', text: '摸 1 张牌，并可立即使用至多 2 张牌。' },
   { id: 'whiteLady', name: '纯白之女', category: 'shu', copies: 2, timing: 'reaction', text: '对方落子达成十字连线条件后，将本次对方落的子变成自己的。' },
-  { id: 'wolfWitch', name: '狼巫', category: 'tan', copies: 2, timing: 'prePlace', text: '接下来三次常规落子可以额外落 2 子。' },
+  { id: 'wolfWitch', name: '狼巫', category: 'tan', copies: 2, timing: 'prePlace', text: '本回合立即额外落 2 子，之后两个回合的常规落子也额外 +2 子。' },
   { id: 'bomber', name: '炸弹人', category: 'shu', copies: 2, timing: 'reaction', text: '对方达成十字连线条件后，清除一个 5×5 范围内的所有棋子。' },
   { id: 'wildChild', name: '野孩子', category: 'tan', copies: 2, timing: 'prePlace', text: '展示对方 1 张牌；若为贪牌则你落 4 子，否则摸 2 张；不占落子前出牌次数。' },
   { id: 'secretAdmirer', name: '暗恋者', category: 'yi', copies: 2, timing: 'prePlace', text: '将对方上个回合落的所有子变成自己的。' },
