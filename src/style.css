@@ -913,3 +913,8 @@ canvas { -webkit-touch-callout: none; }
   border: 1px solid #8a5f22;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
+
+@media (max-width: 820px) {
+  /* 顶部提示可能合并两条记录，允许换行 */
+  .top-banner { white-space: normal; }
+}

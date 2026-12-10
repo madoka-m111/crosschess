@@ -209,7 +209,7 @@ const isMobileView = (): boolean => window.matchMedia('(max-width: 820px)').matc
 
 let popUid: number | null = null;
 let leavingRoom = false;
-let lastLogKey = '';
+let lastLogCount = 0;
 let lastStartedAt = 0;
 let lastRoomCode = '';
 let bannerTimer = 0;
@@ -572,7 +572,7 @@ function render(): void {
     el.log.innerHTML = '<div class="row">等对手进来后随机决定先后手并发牌</div>';
     el.hint.textContent = '把链接发给朋友，他进来后自动开局';
     lastRoomCode = snap.code;
-    lastLogKey = '';
+    lastLogCount = 0;
     relayout();
     return;
   }
@@ -711,20 +711,21 @@ function render(): void {
               : '等对手落子';
   el.hint.textContent = hint;
 
-  // 顶部临时提示：开局先报阵营，之后报最新一条记录
-  const newest = snap.log[snap.log.length - 1];
-  const key = newest ? `${snap.log.length}|${newest.text}` : '';
+  // 顶部临时提示：开局先报阵营，之后把新增记录合并显示（最多两条）
+  const logLen = snap.log.length;
   const startedAt = snap.startedAt ?? 0;
+  const prevCount = lastLogCount;
   if (isMobileView() && startedAt && !snap.waiting && startedAt !== lastStartedAt) {
     showTopBanner(`本局你是${PLAYER_NAMES[snap.side]}${snap.current === snap.side ? '，你先手' : ''}`);
     lastStartedAt = startedAt;
-    lastLogKey = key;
-  } else if (isMobileView() && newest && key !== lastLogKey && lastLogKey && snap.code === lastRoomCode) {
-    showTopBanner(newest.player !== undefined ? `${PLAYER_NAMES[newest.player]} · ${newest.text}` : newest.text);
-    lastLogKey = key;
-  } else {
-    lastLogKey = key;
+  } else if (isMobileView() && snap.code === lastRoomCode && logLen > prevCount) {
+    const fresh = snap.log
+      .slice(prevCount)
+      .slice(-2)
+      .map((e) => (e.player !== undefined ? `${PLAYER_NAMES[e.player]} · ${e.text}` : e.text));
+    showTopBanner(fresh.join('；'));
   }
+  lastLogCount = logLen;
   lastRoomCode = snap.code;
 
   if (popUid !== null && !snap.you.some((c) => c.uid === popUid)) hideCardPop();
