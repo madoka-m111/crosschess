@@ -391,23 +391,22 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.current, 1, '弃完牌才换手');
 }
 
-// 狼巫：当前回合立即生效，之后两个回合继续 +2
+// 狼巫：当前回合立即生效，之后两个回合继续 +1
 {
   const g = freshGame();
   give(g, 'wolfWitch');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
   g.endPlay();
-  assert.equal(g.stonesLeft, 3, '本回合 1 + 2');
+  assert.equal(g.stonesLeft, 2, '本回合 1 + 1');
   g.place(0, 0);
   g.place(1, 0);
-  g.place(2, 0);
   assert.equal(g.current, 1);
   toPlacing(g);
   g.place(5, 5);
   assert.equal(g.current, 0);
   toPlacing(g);
-  assert.equal(g.stonesLeft, 3, '下一回合仍然 +2');
+  assert.equal(g.stonesLeft, 2, '下一回合仍然 +1');
 }
 
 // 一整局随机模拟：不崩溃、必然结束

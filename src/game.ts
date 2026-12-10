@@ -316,7 +316,7 @@ export class Game {
 
     this.placeBonus = 0;
     if (this.wolfWitchTurns[p] > 0) {
-      this.placeBonus = 2;
+      this.placeBonus = 1;
       this.wolfWitchTurns[p]--;
     }
 
@@ -1103,10 +1103,10 @@ export class Game {
         this.extraPlacement += 4;
         return { ok: true };
       case 'wolfWitch':
-        // 当前回合立即 +2 子，之后两个回合继续 +2
-        this.extraPlacement += 2;
+        // 当前回合立即 +1 子，之后两个回合继续 +1
+        this.extraPlacement += 1;
         this.wolfWitchTurns[p] = 2;
-        this.log.push({ text: '狼巫：本回合立即额外落 2 子，之后两回合继续', player: p, kind: 'card' });
+        this.log.push({ text: '狼巫：本回合立即额外落 1 子，之后两回合继续', player: p, kind: 'card' });
         return { ok: true };
       case 'cupid':
         this.cupidTurns[p] = 2;
