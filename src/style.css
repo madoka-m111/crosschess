@@ -943,3 +943,12 @@ canvas { -webkit-touch-callout: none; }
   border-color: var(--gold);
   font-weight: 600;
 }
+
+/* 记录行允许换行：.card 的 nowrap 只该用于待选牌按钮，不要污染日志 */
+.log .row,
+.log .row.card {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.log-card { white-space: normal; }
