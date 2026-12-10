@@ -17,7 +17,7 @@ export interface CardDef {
 }
 
 export const CARDS: readonly CardDef[] = [
-  { id: 'commoner', name: '平民', category: 'shu', copies: 6, timing: 'auto', text: '手牌中平民达到 2 张时，立即弃 2 张平民并摸 3 张牌；不占落子前出牌次数。' },
+  { id: 'commoner', name: '平民', category: 'shu', copies: 6, timing: 'auto', text: '手牌中平民达到 2 张时，立即弃 2 张平民牌并摸 3 张牌；不占落子前出牌次数。' },
   { id: 'oldRogue', name: '老流氓', category: 'shu', copies: 2, timing: 'auto', text: '①手里同时有平民和老流氓时，老流氓当作平民，两张一起弃掉并摸 3 张牌（强制）；②此牌被对方展示时，持有者摸 2 张牌，此牌保留。' },
   { id: 'seer', name: '预言家', category: 'yi', copies: 2, timing: 'prePlace', text: '展示对方手中所有牌；若对方没有贪牌且没有咒狐，本次使用不计入出牌次数。' },
   { id: 'witch', name: '女巫', category: 'yi', copies: 2, timing: 'prePlace', text: '消除对方至多 2 颗子。' },

@@ -288,7 +288,7 @@ export class Game {
         this.discard.push(card);
       }
       const got = this.draw(p, 3);
-      this.pushLog({ text: `${label}：弃 ${pick.length} 张摸 ${got} 张牌`, player: p, kind: 'card' });
+      this.pushLog({ text: `${label}：弃 ${pick.length} 张牌，摸 ${got} 张牌`, player: p, kind: 'card' });
     }
   }
 
