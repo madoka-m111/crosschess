@@ -892,5 +892,39 @@ function give(g: Game, id: string, times = 1): void {
   assert.ok(g.log.some((e) => e.text.includes('老流氓被展示')), '有展示记录');
 }
 
+// 判定窗口里，达成方不能用猎人 / 炸弹人拆自己的线
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 10;
+  g.hands[0] = [makeCard('hunter'), makeCard('bomber'), makeCard('idiot')];
+  g.hands[1] = [makeCard('hunter')];
+  for (let x = 0; x < 10; x++) assert.equal(g.place(x, 0), true);
+
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'hunter' || c.defId === 'bomber'),
+    false,
+    '达成方不能用拆线牌',
+  );
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'idiot'),
+    true,
+    '白痴仍然可以用',
+  );
+
+  // 防守方用猎人
+  assert.equal(g.respond(g.hands[1][0].uid).ok, true, '防守方用猎人');
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'hunter'),
+    false,
+    '达成方仍然不能用猎人',
+  );
+  g.respond(null);
+  if (g.pending) g.choose([]);
+  assert.equal(g.winner, 0, '连线没被拆，达成方获胜');
+  assert.equal(g.hands[0].some((c) => c.defId === 'hunter'), true, '猎人在达成方手里没被用掉');
+}
+
 console.log('game.test.ts 全部通过');
 

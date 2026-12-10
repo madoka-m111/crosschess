@@ -511,8 +511,10 @@ export class Game {
       // 摄梦人只能反制术牌（包括判定窗口里的第一张术牌）
       if (c.defId === 'dreamweaver') return topIsShu;
       if (c.defId === 'undeadKnight') return canReflect;
-      // 纯白之女只能由「没达成连线的那一方」使用，达成方不能反过来用
-      if (c.defId === 'whiteLady') return w.kind === 'judge' && player !== w.caster;
+      // 猎人 / 炸弹人 / 纯白之女都是「拆线」牌，只能由没达成连线的一方使用
+      if (c.defId === 'hunter' || c.defId === 'bomber' || c.defId === 'whiteLady') {
+        return w.kind === 'judge' && player !== w.caster;
+      }
       return ids.includes(c.defId);
     });
   }
