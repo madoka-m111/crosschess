@@ -762,5 +762,63 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.winner, 0, '原达成方获胜');
 }
 
+// 盗贼：偷来的牌带「盗」标记，非使用离手时对方盲选偷回一张
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 3;
+  g.hands[0] = [makeCard('thief'), makeCard('werewolf')];
+  g.hands[1] = [makeCard('seer'), makeCard('witch'), makeCard('knight')];
+
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true, '打出盗贼');
+  const picks = g.hands[1].slice(0, 2).map((c) => c.uid);
+  assert.equal(g.choose(picks).ok, true, '盲选对方两张牌');
+  const marked = g.hands[0].filter((c) => c.thiefMark);
+  assert.equal(marked.length, 2, '偷来的两张牌都带标记');
+
+  // 乌鸦诅咒弃牌：被弃的标记牌属于“不因使用离手”
+  g.crowTax[0] = 1;
+  const playable = g.hands[0].find((c) => c.defId === 'werewolf')!;
+  assert.equal(g.playCard(playable.uid).ok, true, '触发乌鸦弃牌');
+  assert.equal(g.pending?.effect, 'crow-discard', '先弃一张');
+  assert.equal(g.choose([marked[0].uid]).ok, true, '弃掉一张标记牌');
+
+  // 可能会先开响应窗口，关闭它
+  if (g.window) g.respond(null);
+  if (g.window) g.respond(null);
+  assert.equal(g.pending?.effect, 'thief-steal', '对方获得一次盲选偷牌');
+  assert.equal(g.pending?.player, 1, '由被偷的一方执行偷取');
+}
+
+// 盗贼连锁：对方偷走标记牌时，会再触发一次偷牌
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 3;
+  g.hands[0] = [makeCard('thief'), makeCard('werewolf')];
+  g.hands[1] = [makeCard('seer'), makeCard('witch'), makeCard('thief'), makeCard('knight')];
+
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true, '黑方盗贼');
+  assert.equal(g.choose(g.hands[1].slice(0, 2).map((c) => c.uid)).ok, true);
+  const marked = g.hands[0].filter((c) => c.thiefMark);
+  assert.equal(marked.length, 2);
+
+  // 轮到白方用盗贼，把黑方一张标记牌偷走
+  g.current = 1;
+  g.phase = 'play';
+  g.playBudget = 2;
+  g.playedAny = false;
+  g.turnOnlyTan = false;
+  g.forcedCard[1] = null;
+  const thief2 = g.hands[1].find((c) => c.defId === 'thief')!;
+  assert.equal(g.playCard(thief2.uid).ok, true, '白方盗贼');
+  const picks = [marked[0].uid, g.hands[0].find((c) => c.defId === 'werewolf')!.uid];
+  assert.equal(g.choose(picks).ok, true, '偷走一张标记牌');
+  assert.equal(g.pending?.effect, 'thief-steal', '触发连锁偷牌');
+  assert.equal(g.pending?.player, 1);
+}
+
 console.log('game.test.ts 全部通过');
 

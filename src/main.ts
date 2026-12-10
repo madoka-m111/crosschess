@@ -320,7 +320,9 @@ function cardTile(c: HandCard, responding = false): string {
   ]
     .filter(Boolean)
     .join(' ');
-  return `<button class="${cls}" data-uid="${c.uid}" title="${c.n}"><img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
+  return `<button class="${cls}" data-uid="${c.uid}" title="${c.n}">${
+    c.thief ? '<span class="thief-badge">盗</span>' : ''
+  }<img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
 }
 
 const HAND_DISCARD_EFFECTS = new Set(['trim-hand', 'crow-discard', 'crow-respond']);

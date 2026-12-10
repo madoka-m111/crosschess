@@ -149,6 +149,12 @@ export class Game {
 
   /** 判定窗口里需要逐个结算的效果队列。 */
   private judgeQueue: { kind: 'hunter' | 'bomber' | 'whiteLady'; player: Player }[] = [];
+  /** 带「盗」标记的牌：uid → 持有者与牌实例。 */
+  private thiefHeld = new Map<number, { holder: Player; card: CardInstance }>();
+  /** 本局被真正“使用”过的牌，因使用离手不触发盗贼惩罚。 */
+  private usedUids = new Set<number>();
+  /** 因标记牌离手而积压的偷牌结算（存失去牌的一方）。 */
+  private thiefQueue: Player[] = [];
   /** 纯白之女这一轮转化出来的棋子坐标，用来判断是否形成新的十字连线。 */
   private judgeConverted: Coord[] = [];
   private judgeConvertedBy: Player | null = null;
@@ -190,6 +196,9 @@ export class Game {
     this.forcedCard = [null, null];
     this.lastTurnStones = [[], []];
     this.pending = null;
+    this.thiefHeld.clear();
+    this.usedUids.clear();
+    this.thiefQueue = [];
     this.firstPlayer = this.rng() < 0.5 ? 0 : 1;
     this.current = this.firstPlayer;
     this.draw(this.firstPlayer, 4);
@@ -335,6 +344,7 @@ export class Game {
     if (this.pending) return { ok: false, msg: '请先完成选择' };
     if (!this.canEndPlay()) return { ok: false, msg: '本回合必须先出一张牌或摸一张牌' };
     this.enterPlacing();
+    this.postAction();
     return { ok: true };
   }
 
@@ -372,6 +382,7 @@ export class Game {
     }
 
     this.hands[this.current].splice(this.hands[this.current].findIndex((c) => c.uid === uid), 1);
+    this.usedUids.add(uid);
     this.pushLog({ text: `打出 ${def.name}`, player: this.current, kind: 'card' });
     if (def.category === 'tan') this.playedTanThisTurn = true;
 
@@ -494,6 +505,7 @@ export class Game {
       w.passes++;
       w.priority = other(w.priority);
       this.advanceWindow();
+      this.postAction();
       return { ok: true };
     }
     const card = this.hands[w.priority].find((c) => c.uid === uid);
@@ -524,11 +536,13 @@ export class Game {
 
     const i = this.hands[w.priority].findIndex((c) => c.uid === uid);
     this.hands[w.priority].splice(i, 1);
+    this.usedUids.add(uid);
     this.pushLog({ text: `${PLAYER_NAMES[w.priority]}响应打出 ${cardName(card)}`, player: w.priority, kind: 'card' });
     w.stack.push({ player: w.priority, cardId: card.defId, uid, card, negated: false, reflected: false });
     w.priority = other(w.priority);
     w.passes = 0;
     this.advanceWindow();
+    this.postAction();
     return { ok: true };
   }
 
@@ -789,13 +803,31 @@ export class Game {
       return { ok: false, msg: `需要选择 ${pd.min === pd.max ? pd.min : `${pd.min}-${pd.max}`} 项` };
     }
     this.pending = null;
-    return this.finishChoice(pd, sel);
+    const res = this.finishChoice(pd, sel);
+    this.postAction();
+    return res;
   }
 
   private finishChoice(pd: Pending, sel: number[]): PlayResult {
     const p = pd.player;
     const o = other(p);
     switch (pd.effect) {
+      case 'thief-steal': {
+        const holder = pd.data.holder as Player;
+        const stealer = other(holder);
+        const chosen = sel[0];
+        const i = this.hands[holder].findIndex((c) => c.uid === chosen);
+        if (i < 0) return { ok: false, msg: '对方手里没有这张' };
+        const [card] = this.hands[holder].splice(i, 1);
+        if (card.thiefMark) {
+          this.thiefHeld.delete(card.uid);
+          card.thiefMark = false;
+          this.thiefQueue.push(holder);
+        }
+        this.hands[stealer].push(card);
+        this.pushLog({ text: `盗贼惩罚：${PLAYER_NAMES[stealer]} 从对方手里偷走 1 张牌`, player: stealer, kind: 'card' });
+        return { ok: true };
+      }
       case 'witch': {
         const prot = (pd.data.protected as Player[] | undefined) ?? [];
         let n = 0;
@@ -917,7 +949,15 @@ export class Game {
           const i = this.hands[o].findIndex((c) => c.uid === uid);
           if (i >= 0) {
             const [card] = this.hands[o].splice(i, 1);
+            // 对方手里的「盗」标记牌被偷走：算作对方不因使用失去，连锁触发一次偷牌
+            if (card.thiefMark) {
+              this.thiefHeld.delete(card.uid);
+              card.thiefMark = false;
+              this.thiefQueue.push(o);
+            }
             this.hands[p].push(card);
+            card.thiefMark = true;
+            this.thiefHeld.set(card.uid, { holder: p, card });
             this.pushLog({ text: `盗贼：获得 ${cardName(card)}`, player: p, kind: 'card' });
             n++;
           }
@@ -1232,6 +1272,45 @@ export class Game {
     return this.phase === 'placing' && !this.pending && this.stonesLeft > 0 && this.board.isEmpty(x, y);
   }
 
+  /** 每次操作结算完后，检查盗贼标记牌是否“不因使用”离开手牌。 */
+  private postAction(): void {
+    this.checkThiefLosses();
+    this.pumpThief();
+  }
+
+  private checkThiefLosses(): void {
+    for (const [uid, info] of [...this.thiefHeld]) {
+      if (this.hands[info.holder].some((c) => c.uid === uid)) continue;
+      this.thiefHeld.delete(uid);
+      info.card.thiefMark = false;
+      if (this.usedUids.has(uid)) continue;
+      this.thiefQueue.push(info.holder);
+    }
+  }
+
+  private pumpThief(): void {
+    while (this.thiefQueue.length > 0 && !this.pending && !this.window && this.phase !== 'over') {
+      const holder = this.thiefQueue.shift()!;
+      const stealer = other(holder);
+      if (this.hands[holder].length === 0) {
+        this.pushLog({ text: '盗贼标记牌离手，但对方没牌可偷', player: stealer, kind: 'card' });
+        continue;
+      }
+      this.pending = {
+        player: stealer,
+        kind: 'enemyCards',
+        prompt: '盗贼标记牌离开手牌：盲选偷对方 1 张牌',
+        min: 1,
+        max: 1,
+        effect: 'thief-steal',
+        stage: 1,
+        data: { holder },
+        hidden: true,
+      };
+      return;
+    }
+  }
+
   place(x: number, y: number): boolean {
     if (!this.canPlace(x, y)) return false;
     this.board.place(x, y, this.current);
@@ -1239,6 +1318,7 @@ export class Game {
     this.currentTurnStones.push({ x, y });
     this.stonesLeft--;
     if (this.stonesLeft === 0) this.settleTurn();
+    this.postAction();
     return true;
   }
 

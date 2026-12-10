@@ -28,6 +28,8 @@ export interface HandCard {
   c: Category;
   /** 现在能不能打出这张牌。 */
   ok: boolean;
+  /** 是不是盗贼偷来的牌（左上角显示「盗」）。 */
+  thief?: boolean;
 }
 
 export interface WindowView {
@@ -146,6 +148,7 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
       n: cardName(c),
       c: CARD_BY_ID[c.defId]?.category ?? 'shu',
       ok: mine && game.canPlay(c.uid),
+      thief: c.thiefMark === true,
     })),
     oppCount: game.hands[side === 0 ? 1 : 0].length,
     oppConnected,

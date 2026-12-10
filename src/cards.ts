@@ -34,7 +34,7 @@ export const CARDS: readonly CardDef[] = [
   { id: 'nightmare', name: '噩梦之影', category: 'tan', copies: 2, timing: 'prePlace', text: '对方接下来两回合不可使用牌。' },
   { id: 'undeadKnight', name: '恶灵骑士', category: 'shu', copies: 2, timing: 'reaction', text: '对方对你使用牌时，打出此牌令效果反弹。' },
   { id: 'miracleMerchant', name: '奇迹商人', category: 'yi', copies: 2, timing: 'prePlace', text: '获得对方 1 张牌，再交还对方 1 张牌；两张不是同一张则摸 1 张。' },
-  { id: 'thief', name: '盗贼', category: 'tan', copies: 2, timing: 'prePlace', text: '获得对方 2 张牌；若这些牌异常离开你的手牌区，额外弃 2 张（不足则全弃）。' },
+  { id: 'thief', name: '盗贼', category: 'tan', copies: 2, timing: 'prePlace', text: '获得对方 2 张牌并标记为「盗」；每张标记牌若不因使用而离开你的手牌，对方盲选从你手里偷走 1 张牌（可连锁）。' },
   { id: 'prince', name: '定序王子', category: 'yi', copies: 2, timing: 'prePlace', text: '本次落子后额外获得一个回合。' },
   { id: 'timeWolf', name: '蚀时狼妃', category: 'tan', copies: 2, timing: 'prePlace', text: '摸 1 张牌，并可立即使用至多 2 张牌。' },
   { id: 'whiteLady', name: '纯白之女', category: 'shu', copies: 2, timing: 'reaction', text: '对方落子达成十字连线条件后，将本次对方落的子变成自己的。' },
@@ -59,6 +59,8 @@ export interface CardInstance {
   /** 唯一实例 id，用于跟踪牌的去向。 */
   uid: number;
   defId: string;
+  /** 盗贼标记：被这个角色偷来的牌，左上角显示「盗」。 */
+  thiefMark?: boolean;
 }
 
 let nextUid = 1;
