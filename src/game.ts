@@ -138,6 +138,8 @@ export class Game {
   wolfWitchTurns: [number, number] = [0, 0];
   extraTurns: [number, number] = [0, 0];
   knightDebuff: [number, number] = [0, 0];
+  /** 本回合开始时是否已经背着骑士效果（回合中途才被反弹的不算）。 */
+  private knightActive: [boolean, boolean] = [false, false];
   crowTax: [number, number] = [0, 0];
   forcedCard: [number | null, number | null] = [null, null];
 
@@ -192,6 +194,7 @@ export class Game {
     this.wolfWitchTurns = [0, 0];
     this.extraTurns = [0, 0];
     this.knightDebuff = [0, 0];
+    this.knightActive = [false, false];
     this.crowTax = [0, 0];
     this.forcedCard = [null, null];
     this.lastTurnStones = [[], []];
@@ -270,6 +273,9 @@ export class Game {
 
     this.turnOnlyTan = this.onlyTanTurns[p] > 0;
     if (this.turnOnlyTan) this.onlyTanTurns[p]--;
+
+    // 骑士效果只在本回合开始时已经存在才算数，回合中途被反弹过来的留到下回合
+    this.knightActive[p] = this.knightDebuff[p] > 0;
 
     const cupid = this.cupidTurns[p] > 0;
     if (cupid) this.cupidTurns[p]--;
@@ -389,6 +395,7 @@ export class Game {
     // 骑士：被指定的回合里出的第一张贪牌无效
     if (this.knightDebuff[this.current] > 0 && def.category === 'tan') {
       this.knightDebuff[this.current] = 0;
+      this.knightActive[this.current] = false;
       this.discard.push(card);
       this.playBudget--;
       this.playedAny = true;
@@ -1328,12 +1335,13 @@ export class Game {
     this.currentTurnStones = [];
 
     // 骑士：对方这回合没出贪牌，则摸 2
-    if (this.knightDebuff[p] > 0) {
+    if (this.knightActive[p]) {
       if (!this.playedTanThisTurn) {
         const got = this.draw(other(p), 2);
         this.pushLog({ text: `骑士：对方没出贪牌，摸 ${got} 张`, player: other(p), kind: 'card' });
       }
       this.knightDebuff[p] = 0;
+      this.knightActive[p] = false;
     }
     if (this.forcedCard[p] !== null) this.forcedCard[p] = null;
 

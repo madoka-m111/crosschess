@@ -820,5 +820,36 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.pending?.player, 1);
 }
 
+// 骑士被恶灵骑士反弹：效果算“下回合”，不会在当回合结算
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 2;
+  g.hands[0] = [makeCard('knight'), makeCard('werewolf')];
+  g.hands[1] = [makeCard('undeadKnight'), makeCard('seer'), makeCard('witch')];
+
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true, '黑方用骑士');
+  const unr = g.hands[1].find((c) => c.defId === 'undeadKnight')!.uid;
+  assert.equal(g.respond(unr).ok, true, '白方恶灵骑士反弹');
+  assert.equal(g.knightDebuff[0], 1, '骑士效果落到黑方头上');
+
+  const before = g.hands[1].length;
+  g.endPlay();
+  assert.equal(g.place(7, 7), true);
+  assert.equal(g.knightDebuff[0], 1, '反弹效果保留到下一回合');
+  assert.equal(g.hands[1].length, before, '当回合不摸牌');
+
+  // 白方回合
+  assert.equal(g.drawAction().ok, true);
+  assert.equal(g.place(9, 9), true);
+
+  // 黑方下回合：没出贪牌，白方摸 2
+  assert.equal(g.drawAction().ok, true);
+  const before2 = g.hands[1].length;
+  assert.equal(g.place(0, 0), true);
+  assert.equal(g.hands[1].length, before2 + 2, '下一回合才触发摸牌');
+}
+
 console.log('game.test.ts 全部通过');
 
