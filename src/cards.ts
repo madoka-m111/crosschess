@@ -44,7 +44,7 @@ export const CARDS: readonly CardDef[] = [
   { id: 'secretAdmirer', name: '暗恋者', category: 'yi', copies: 2, timing: 'prePlace', text: '将对方上个回合落的所有子变成自己的。' },
   { id: 'gravedigger', name: '守墓人', category: 'yi', copies: 1, timing: 'prePlace', text: '从弃牌堆随机取 1 张使用；若为义牌则继续重复。' },
   { id: 'gargoyle', name: '石像鬼', category: 'tan', copies: 1, timing: 'prePlace', text: '从牌堆随机取 1 张使用；若为贪牌则继续重复。' },
-  { id: 'cupid', name: '丘比特', category: 'yi', copies: 2, timing: 'prePlace', text: '接下来两回合自己的出牌数 +1。' },
+  { id: 'cupid', name: '丘比特', category: 'yi', copies: 2, timing: 'prePlace', text: '接下来两个回合，每回合开始时可以额外选择一次：出一次牌或摸一张牌。' },
   { id: 'foxSpirit', name: '咒狐', category: 'shu', copies: 1, timing: 'auto', text: '对方达成十字连线且判定失败时，若此牌在你手中，视为你胜利；被预言家展示后进弃牌堆。' },
   { id: 'bloodMoon', name: '血月使徒', category: 'tan', copies: 2, timing: 'prePlace', text: '接下来两回合双方只能使用贪牌，且不使用牌将无法摸牌，直接进入落子。' },
   { id: 'magician', name: '魔术师', category: 'yi', copies: 1, timing: 'prePlace', text: '交换双方手牌。' },

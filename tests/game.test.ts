@@ -35,8 +35,8 @@ function freshGame(): Game {
 
 /** 走到落子阶段：能摸就先摸，摸不了再结束出牌。 */
 function toPlacing(g: Game): void {
-  const r = g.drawAction();
-  if (!r.ok) g.endPlay();
+  if (g.canDraw()) g.drawAction();
+  if (g.phase === 'play') g.endPlay();
 }
 
 function give(g: Game, id: string, times = 1): void {
@@ -105,20 +105,37 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.extraCards, 1, '用掉一张额度');
 }
 
-// 丘比特：下两个自己的回合出牌数 +1
+// 丘比特：接下来两个回合可以额外出牌或摸牌
 {
   const g = freshGame();
-  give(g, 'cupid');
-  const uid = g.hands[0][g.hands[0].length - 1].uid;
-  assert.equal(g.playCard(uid).ok, true);
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 2;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.hands[0] = [makeCard('cupid'), makeCard('werewolf')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
   assert.equal(g.cupidTurns[0], 2);
-  toPlacing(g);
+  assert.equal(g.endPlay().ok, true);
   g.place(0, 0);
   assert.equal(g.current, 1);
   toPlacing(g);
   g.place(1, 0);
   assert.equal(g.current, 0);
-  assert.equal(g.playBudget, 2, '丘比特生效：本回合可出 2 张');
+  assert.equal(g.cupidTurns[0], 1, '进入丘比特生效的回合');
+  assert.equal(g.actionsLeft, 2, '本回合有两次动作');
+
+  assert.equal(g.drawAction().ok, true, '先摸一张');
+  assert.equal(g.phase, 'play', '摸完还能继续行动');
+  assert.equal(g.actionsLeft, 1);
+  const playable = g.hands[0].find((c) => g.canPlay(c.uid))!;
+  assert.ok(playable, '还有牌可出');
+  assert.equal(g.playCard(playable.uid).ok, true, '再出一张牌');
+  assert.equal(g.actionsLeft, 0);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.endPlay().ok, true);
+  assert.equal(g.phase, 'placing');
 }
 
 // 噩梦之影：对方两回合不能用牌，但可以摸牌

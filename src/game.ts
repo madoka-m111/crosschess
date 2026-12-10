@@ -122,6 +122,8 @@ export class Game {
   firstPlayer: Player = 0;
 
   playBudget = 0;
+  /** 本回合还能做几次「出牌或摸牌」的动作；丘比特会给到 2。 */
+  actionsLeft = 1;
   /** 蚀时狼妃给的额外出牌额度：不区分义/贪，也算术牌，用一张少一张。 */
   extraCards = 0;
   playedAny = false;
@@ -324,6 +326,7 @@ export class Game {
     }
 
     this.playBudget = 1 + (cupid ? 1 : 0);
+    this.actionsLeft = 1 + (cupid ? 1 : 0);
     this.extraCards = 0;
     if (this.forcedCard[p] !== null) this.playBudget = 1;
     this.playedAny = false;
@@ -336,7 +339,7 @@ export class Game {
     const notes: string[] = [];
     if (this.turnNoCard) notes.push('禁用出牌');
     if (this.turnOnlyTan) notes.push('只能出贪牌且不能摸牌');
-    if (cupid) notes.push('出牌数 +1');
+    if (cupid) notes.push('可额外出牌或摸牌一次');
     if (this.placeBonus) notes.push(`额外落 ${this.placeBonus} 子`);
     if (this.forcedCard[p] !== null) notes.push('被狼美人指定出牌');
     this.pushLog({
@@ -346,7 +349,7 @@ export class Game {
   }
 
   canDraw(): boolean {
-    return this.phase === 'play' && !this.playedAny && !this.turnOnlyTan && !this.pending;
+    return this.phase === 'play' && this.actionsLeft > 0 && !this.turnOnlyTan && !this.pending;
   }
 
   /** 回合开始必须出牌或摸牌，只有以下几种情况才允许直接落子。 */
@@ -362,6 +365,7 @@ export class Game {
 
   canPlay(uid: number): boolean {
     if (this.phase !== 'play' || this.pending || this.turnNoCard) return false;
+    if (this.actionsLeft <= 0 && this.extraCards <= 0) return false;
     if (this.playBudget <= 0 && this.extraCards <= 0) return false;
     const card = this.hands[this.current].find((c) => c.uid === uid);
     if (!card) return false;
@@ -376,8 +380,14 @@ export class Game {
     if (!this.canDraw()) return { ok: false, msg: this.turnOnlyTan ? '本回合不能摸牌' : '现在不能摸牌' };
     const got = this.draw(this.current, 1);
     if (got === 0) return { ok: false, msg: '牌堆是空的' };
-    this.playBudget = 0;
     this.playedAny = true;
+    this.actionsLeft--;
+    if (this.actionsLeft > 0) {
+      // 丘比特：这次摸牌算额外动作，之后还能继续出牌
+      this.playBudget = Math.min(this.playBudget, this.actionsLeft);
+      return { ok: true };
+    }
+    this.playBudget = 0;
     this.enterPlacing();
     return { ok: true };
   }
@@ -435,6 +445,7 @@ export class Game {
       this.knightActive[this.current] = false;
       this.discard.push(card);
       this.playBudget--;
+      this.actionsLeft = Math.max(0, this.actionsLeft - 1);
       this.playedAny = true;
       this.pushLog({ text: '骑士：这张贪牌被无效', player: other(this.current), kind: 'card' });
       return { ok: true };
@@ -444,6 +455,7 @@ export class Game {
     // 狼妃额度优先消耗；狼妃自己算普通出牌，不占这 2 张
     if (this.extraCards > 0 && def.id !== 'timeWolf') this.extraCards--;
     else if (!free) this.playBudget--;
+    this.actionsLeft = Math.max(0, this.actionsLeft - 1);
     this.playedAny = true;
 
     const caster = this.current;
