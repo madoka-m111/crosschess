@@ -577,9 +577,23 @@ function render(): void {
     return;
   }
 
-  el.oppInfo.innerHTML = snap.oppConnected
-    ? `<span class="player-name">${sideName(snap.side === 0 ? 1 : 0)}</span><span class="meta">${snap.oppCount} 张 · 未公开</span>`
-    : '<span class="meta">对手未连接</span>';
+  if (snap.oppConnected) {
+    const unknown = snap.oppCount - snap.known.length;
+    const chips = snap.known
+      .map((c) => `<button class="known-card ${c.c}" data-card-id="${c.id}">${c.n}</button>`)
+      .join('');
+    const meta =
+      snap.known.length === 0
+        ? `${snap.oppCount} 张 · 未公开`
+        : unknown > 0
+          ? `${snap.oppCount} 张 · 已知 ${snap.known.length} 张 · 未公开 ${unknown} 张`
+          : `${snap.oppCount} 张 · 全部已知`;
+    el.oppInfo.innerHTML = `<span class="player-name">${sideName(snap.side === 0 ? 1 : 0)}</span><span class="meta">${meta}</span>${
+      chips ? `<div class="opp-known">${chips}</div>` : ''
+    }`;
+  } else {
+    el.oppInfo.innerHTML = '<span class="meta">对手未连接</span>';
+  }
 
   const respondable = new Set(
     snap.window && snap.window.you && !snap.pending ? snap.window.options.map((o) => o.uid) : [],
@@ -1062,6 +1076,17 @@ el.log.addEventListener('click', (ev) => {
   const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
   const id = btn?.dataset.cardId;
   if (id) openCardDetail(id);
+  const play = (ev.target as HTMLElement).closest<HTMLElement>('[data-play-uid]');
+  if (play?.dataset.playUid) {
+    room?.playCard(Number(play.dataset.playUid));
+    closeGuide();
+  }
+});
+
+// 对手面板里已知的牌也能点开看效果
+el.oppInfo.addEventListener('click', (ev) => {
+  const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-card-id]');
+  if (btn?.dataset.cardId) openCardDetail(btn.dataset.cardId);
 });
 
 document.querySelector('#m-log')!.addEventListener('click', openLog);

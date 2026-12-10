@@ -925,5 +925,34 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.hands[0].some((c) => c.defId === 'hunter'), true, '猎人在达成方手里没被用掉');
 }
 
+// 已知牌：预言家展示过的、被别人从你手里偷走的，都应该一直记着
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 2;
+  g.hands[0] = [makeCard('seer')];
+  g.hands[1] = [makeCard('witch'), makeCard('knight'), makeCard('crow')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  assert.equal(g.knownCards(0).length, 3, '预言家看到的三张牌都算已知');
+  assert.equal(buildSnapshot(g, 0, 'TEST', true).known.length, 3);
+  assert.equal(buildSnapshot(g, 1, 'TEST', true).known.length, 0, '对方看不到我的已知信息');
+}
+
+// 被偷走的牌，原主人一直知道它在对方手里
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 3;
+  g.hands[0] = [makeCard('thief')];
+  g.hands[1] = [makeCard('seer'), makeCard('witch'), makeCard('knight')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  const picks = g.hands[1].slice(0, 2).map((c) => c.uid);
+  assert.equal(g.choose(picks).ok, true);
+  assert.equal(g.knownCards(1).length, 2, '被偷的两张仍然已知');
+  assert.equal(buildSnapshot(g, 1, 'TEST', true).known.length, 2);
+}
+
 console.log('game.test.ts 全部通过');
 

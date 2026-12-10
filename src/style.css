@@ -952,3 +952,23 @@ canvas { -webkit-touch-callout: none; }
   word-break: break-word;
 }
 .log-card { white-space: normal; }
+
+/* 对手手里已知的牌 */
+.opp-known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.known-card {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: #171310;
+  color: #d8c8b0;
+  font-size: 11px;
+  cursor: pointer;
+}
+.known-card.shu { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 45%, var(--line)); }
+.known-card.yi { color: var(--yi); border-color: color-mix(in srgb, var(--yi) 45%, var(--line)); }
+.known-card.tan { color: var(--tan); border-color: color-mix(in srgb, var(--tan) 45%, var(--line)); }

@@ -63,6 +63,8 @@ export interface Snapshot {
   log: { text: string; player?: Side; kind?: string }[];
   you: HandCard[];
   oppCount: number;
+  /** 对手手里已经亮明身份的牌（展示过、或从你手里被拿走）。 */
+  known: { uid: number; id: string; n: string; c: Category }[];
   oppConnected: boolean;
   /** 本玩家的座位令牌，断线重连用。 */
   token?: string;
@@ -151,6 +153,12 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
       thief: c.thiefMark === true,
     })),
     oppCount: game.hands[side === 0 ? 1 : 0].length,
+    known: game.knownCards(side).map((c) => ({
+      uid: c.uid,
+      id: c.defId,
+      n: cardName(c),
+      c: CARD_BY_ID[c.defId]?.category ?? 'shu',
+    })),
     oppConnected,
     pending,
     window: windowView,

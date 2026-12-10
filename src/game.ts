@@ -157,6 +157,8 @@ export class Game {
   private usedUids = new Set<number>();
   /** 因标记牌离手而积压的偷牌结算（存失去牌的一方）。 */
   private thiefQueue: Player[] = [];
+  /** 每个玩家「已知在对手手里」的牌 uid。 */
+  private knownBy: [Set<number>, Set<number>] = [new Set(), new Set()];
   /** 发初始手牌期间暂停平民的自动结算。 */
   private dealing = false;
   /** 纯白之女这一轮转化出来的棋子坐标，用来判断是否形成新的十字连线。 */
@@ -204,6 +206,7 @@ export class Game {
     this.thiefHeld.clear();
     this.usedUids.clear();
     this.thiefQueue = [];
+    this.knownBy = [new Set(), new Set()];
     this.firstPlayer = this.rng() < 0.5 ? 0 : 1;
     this.current = this.firstPlayer;
     this.dealing = true;
@@ -868,6 +871,7 @@ export class Game {
           this.thiefQueue.push(holder);
         }
         this.hands[stealer].push(card);
+        this.knownBy[holder].add(card.uid);
         this.pushLog({ text: `盗贼惩罚：${PLAYER_NAMES[stealer]} 从对方手里偷走 ${cardName(card)}`, player: stealer, kind: 'card' });
         return { ok: true };
       }
@@ -960,6 +964,7 @@ export class Game {
         if (i < 0) return { ok: false, msg: '对方手牌没有这张' };
         const [card] = this.hands[o].splice(i, 1);
         this.hands[p].push(card);
+        this.knownBy[o].add(card.uid);
         this.pushLog({ text: `奇迹商人：获得对方 ${cardName(card)}`, player: p, kind: 'card' });
         this.pending = {
           player: p,
@@ -979,6 +984,7 @@ export class Game {
         if (i < 0) return { ok: false, msg: '手牌里没有这张' };
         const [card] = this.hands[p].splice(i, 1);
         this.hands[o].push(card);
+        this.knownBy[p].add(card.uid);
         const gained = pd.data.gained as number;
         if (card.uid !== gained) {
           const got = this.draw(p, 1);
@@ -1001,6 +1007,7 @@ export class Game {
             this.hands[p].push(card);
             card.thiefMark = true;
             this.thiefHeld.set(card.uid, { holder: p, card });
+            this.knownBy[o].add(card.uid);
             this.pushLog({ text: `盗贼：获得 ${cardName(card)}`, player: p, kind: 'card' });
             n++;
           }
@@ -1088,6 +1095,7 @@ export class Game {
   /** 展示一张手牌：老流氓被展示时保留此牌并摸 2。 */
   private revealCard(target: Player, card: CardInstance): void {
     this.pushLog({ text: `展示 ${PLAYER_NAMES[target]} 的 ${cardName(card)}`, kind: 'card' });
+    this.knownBy[other(target)].add(card.uid);
     if (card.defId !== 'oldRogue') return;
     const got = this.draw(target, 2);
     this.pushLog({ text: `老流氓被展示：保留此牌并摸 ${got} 张牌`, player: target, kind: 'card' });
@@ -1419,6 +1427,11 @@ export class Game {
 
   emptyCells(): Coord[] {
     return this.board.emptyCells();
+  }
+
+  /** 对手手里被这个玩家看到过的牌（展示或从其手中被拿走）。 */
+  knownCards(viewer: Player): CardInstance[] {
+    return this.hands[other(viewer)].filter((c) => this.knownBy[viewer].has(c.uid));
   }
 
   optionCoords(kind: PendingKind, player: Player): Coord[] {
