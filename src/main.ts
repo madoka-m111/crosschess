@@ -1006,8 +1006,24 @@ function openGuide(kind: 'rules' | 'cards'): void {
   modalKind = kind;
   el.modalTitle.textContent = kind === 'rules' ? '规则说明' : '卡牌图鉴';
   el.modalBody.innerHTML = kind === 'rules' ? renderRulesHtml() : renderCardsHtml();
+  if (kind === 'cards') bindCodexTabs();
   el.modal.hidden = false;
   el.modalBody.scrollTop = 0;
+}
+
+/** 图鉴分类：全部 / 术 / 义 / 贪。 */
+function bindCodexTabs(): void {
+  const tabs = Array.from(el.modalBody.querySelectorAll<HTMLButtonElement>('.codex-tab'));
+  tabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat ?? 'all';
+      tabs.forEach((b) => b.classList.toggle('active', b === btn));
+      el.modalBody.querySelectorAll<HTMLElement>('.codex-group').forEach((g) => {
+        g.hidden = cat !== 'all' && g.dataset.cat !== cat;
+      });
+      el.modalBody.scrollTop = 0;
+    });
+  });
 }
 
 function openLog(): void {

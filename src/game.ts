@@ -157,6 +157,8 @@ export class Game {
   private usedUids = new Set<number>();
   /** 因标记牌离手而积压的偷牌结算（存失去牌的一方）。 */
   private thiefQueue: Player[] = [];
+  /** 发初始手牌期间暂停平民的自动结算。 */
+  private dealing = false;
   /** 纯白之女这一轮转化出来的棋子坐标，用来判断是否形成新的十字连线。 */
   private judgeConverted: Coord[] = [];
   private judgeConvertedBy: Player | null = null;
@@ -204,8 +206,11 @@ export class Game {
     this.thiefQueue = [];
     this.firstPlayer = this.rng() < 0.5 ? 0 : 1;
     this.current = this.firstPlayer;
+    this.dealing = true;
     this.draw(this.firstPlayer, 4);
     this.draw(other(this.firstPlayer), 6);
+    this.dealing = false;
+    this.ensureOpeningHands();
     this.pushLog({ text: `${PLAYER_NAMES[this.firstPlayer]}先行，先手 4 张 / 后手 6 张`, kind: 'start' });
     this.beginTurn();
   }
@@ -223,6 +228,25 @@ export class Game {
 
   // ---------- 牌堆 ----------
 
+  /** 开局手牌里「平民 / 老流氓」最多留一张，多余的洗回牌堆重发。 */
+  private ensureOpeningHands(): void {
+    this.dealing = true;
+    for (const p of [0, 1] as Player[]) {
+      for (let guard = 0; guard < 80; guard++) {
+        const extras = this.hands[p].filter((c) => c.defId === 'commoner' || c.defId === 'oldRogue');
+        if (extras.length <= 1) break;
+        for (const card of extras.slice(1)) {
+          const i = this.hands[p].findIndex((c) => c.uid === card.uid);
+          if (i >= 0) this.hands[p].splice(i, 1);
+          this.deck.push(card);
+        }
+        this.shuffle(this.deck);
+        if (this.draw(p, extras.length - 1) === 0) break;
+      }
+    }
+    this.dealing = false;
+  }
+
   draw(player: Player, n: number): number {
     let drawn = 0;
     for (let i = 0; i < n; i++) {
@@ -238,23 +262,33 @@ export class Game {
       this.hands[player].push(card);
       drawn++;
     }
-    if (drawn > 0) this.checkCommoner(player);
+    if (drawn > 0 && !this.dealing) this.checkCommoner(player);
     return drawn;
   }
 
-  /** 平民/老流氓：手牌里有 2 张当回合立刻弃 2 摸 3。 */
+  /** 平民/老流氓：两平民、或平民+老流氓，都立刻弃掉这 2 张摸 3。 */
   private checkCommoner(p: Player): void {
-    for (let guard = 0; guard < 6; guard++) {
-      const commons = this.hands[p].filter((c) => c.defId === 'commoner' || c.defId === 'oldRogue');
-      if (commons.length < 2) return;
-      const pick = commons.slice(0, 2);
+    for (let guard = 0; guard < 8; guard++) {
+      const commons = this.hands[p].filter((c) => c.defId === 'commoner');
+      const rogues = this.hands[p].filter((c) => c.defId === 'oldRogue');
+      let pick: CardInstance[] = [];
+      let label = '';
+      if (commons.length > 0 && rogues.length > 0) {
+        pick = [commons[0], rogues[0]];
+        label = '平民 + 老流氓';
+      } else if (commons.length >= 2) {
+        pick = commons.slice(0, 2);
+        label = '平民';
+      } else {
+        return;
+      }
       for (const card of pick) {
         const i = this.hands[p].findIndex((c) => c.uid === card.uid);
         if (i >= 0) this.hands[p].splice(i, 1);
         this.discard.push(card);
       }
       const got = this.draw(p, 3);
-      this.pushLog({ text: `平民：弃 2 张摸 ${got} 张`, player: p, kind: 'card' });
+      this.pushLog({ text: `${label}：弃 ${pick.length} 张摸 ${got} 张`, player: p, kind: 'card' });
     }
   }
 
@@ -1049,16 +1083,12 @@ export class Game {
 
   // ---------- 卡牌效果 ----------
 
-  /** 展示一张手牌：老流氓被展示时弃掉并摸 2。 */
+  /** 展示一张手牌：老流氓被展示时保留此牌并摸 2。 */
   private revealCard(target: Player, card: CardInstance): void {
     this.pushLog({ text: `展示 ${PLAYER_NAMES[target]} 的 ${cardName(card)}`, kind: 'card' });
     if (card.defId !== 'oldRogue') return;
-    const i = this.hands[target].findIndex((c) => c.uid === card.uid);
-    if (i < 0) return;
-    this.hands[target].splice(i, 1);
-    this.discard.push(card);
     const got = this.draw(target, 2);
-    this.pushLog({ text: `老流氓被展示：弃置并摸 ${got} 张`, player: target, kind: 'card' });
+    this.pushLog({ text: `老流氓被展示：保留此牌并摸 ${got} 张`, player: target, kind: 'card' });
   }
 
   private applyCard(id: string, p: Player, flags: { protectedPlayers?: Player[] } = {}): PlayResult {

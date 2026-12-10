@@ -101,10 +101,16 @@ export function renderRulesHtml(): string {
 }
 
 export function renderCardsHtml(): string {
-  return CATEGORY_ORDER.map((cat) => {
+  const tabs = `<div class="codex-tabs">
+    <button class="codex-tab active" data-cat="all">全部</button>
+    <button class="codex-tab" data-cat="shu">术牌</button>
+    <button class="codex-tab" data-cat="yi">义牌</button>
+    <button class="codex-tab" data-cat="tan">贪牌</button>
+  </div>`;
+  const groups = CATEGORY_ORDER.map((cat) => {
     const list = CARDS.filter((c) => c.category === cat);
     return `
-      <section class="codex-group">
+      <section class="codex-group" data-cat="${cat}">
         <h4 class="codex-title ${cat}">${CATEGORY_NAMES[cat]}牌 · ${list.length} 种</h4>
         <div class="codex-grid">
           ${list
@@ -125,4 +131,5 @@ export function renderCardsHtml(): string {
         </div>
       </section>`;
   }).join('');
+  return `<div class="codex">${tabs}<div class="codex-list">${groups}</div></div>`;
 }

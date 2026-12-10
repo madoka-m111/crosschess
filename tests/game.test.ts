@@ -554,14 +554,14 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.phase, 'over');
 }
 
-// 预言家展示老流氓与咒狐：老流氓弃掉摸 2，咒狐进弃牌堆
+// 预言家展示老流氓与咒狐：老流氓保留并摸 2，咒狐进弃牌堆
 {
   const g = freshGame();
   g.hands[1] = [makeCard('oldRogue'), makeCard('foxSpirit'), makeCard('seer')];
   give(g, 'seer');
   const uid = g.hands[0][g.hands[0].length - 1].uid;
   assert.equal(g.playCard(uid).ok, true);
-  assert.equal(g.hands[1].some((c) => c.defId === 'oldRogue'), false, '老流氓被弃');
+  assert.equal(g.hands[1].some((c) => c.defId === 'oldRogue'), true, '老流氓保留');
   assert.equal(g.hands[1].some((c) => c.defId === 'foxSpirit'), false, '咒狐被弃');
   assert.ok(g.discard.some((c) => c.defId === 'foxSpirit'));
 }
@@ -849,6 +849,47 @@ function give(g: Game, id: string, times = 1): void {
   const before2 = g.hands[1].length;
   assert.equal(g.place(0, 0), true);
   assert.equal(g.hands[1].length, before2 + 2, '下一回合才触发摸牌');
+}
+
+// 开局手牌里「平民 / 老流氓」最多一张
+{
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game(seed);
+    g.start();
+    for (const p of [0, 1] as const) {
+      const n = g.hands[p].filter((c) => c.defId === 'commoner' || c.defId === 'oldRogue').length;
+      assert.ok(n <= 1, `seed ${seed} 玩家${p} 开局平民类 ${n} 张`);
+    }
+  }
+}
+
+// 老流氓：和平民同时存在时一起弃掉摸 3
+{
+  const g = new Game(7);
+  g.start();
+  g.deck = g.deck.filter((c) => c.defId !== 'commoner' && c.defId !== 'oldRogue');
+  g.hands[0] = [makeCard('commoner'), makeCard('oldRogue'), makeCard('werewolf')];
+  (g as unknown as { checkCommoner(p: number): void }).checkCommoner(0);
+  assert.equal(g.hands[0].some((c) => c.defId === 'oldRogue'), false, '老流氓被弃掉');
+  assert.equal(g.hands[0].some((c) => c.defId === 'commoner'), false, '平民被弃掉');
+  assert.ok(g.log.some((e) => e.text.includes('平民 + 老流氓')), '记录里写明组合');
+}
+
+// 老流氓被展示：保留此牌并摸 2
+{
+  const g = new Game(9);
+  g.start();
+  g.deck = g.deck.filter((c) => c.defId !== 'commoner' && c.defId !== 'oldRogue');
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 3;
+  g.hands[0] = [makeCard('wildChild')];
+  const rogue = makeCard('oldRogue');
+  g.hands[1] = [rogue, makeCard('seer')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  assert.equal(g.choose([rogue.uid]).ok, true);
+  assert.ok(g.hands[1].some((c) => c.uid === rogue.uid), '老流氓留在手里');
+  assert.ok(g.log.some((e) => e.text.includes('老流氓被展示')), '有展示记录');
 }
 
 console.log('game.test.ts 全部通过');
