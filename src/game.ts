@@ -825,7 +825,7 @@ export class Game {
           this.thiefQueue.push(holder);
         }
         this.hands[stealer].push(card);
-        this.pushLog({ text: `盗贼惩罚：${PLAYER_NAMES[stealer]} 从对方手里偷走 1 张牌`, player: stealer, kind: 'card' });
+        this.pushLog({ text: `盗贼惩罚：${PLAYER_NAMES[stealer]} 从对方手里偷走 ${cardName(card)}`, player: stealer, kind: 'card' });
         return { ok: true };
       }
       case 'witch': {
@@ -1222,8 +1222,8 @@ export class Game {
           player: p,
           kind: 'enemyCards',
           prompt: '盗贼：盲选获得对方两张手牌',
-          min: 1,
-          max: 2,
+          min: Math.min(2, this.hands[o].length),
+          max: Math.min(2, this.hands[o].length),
           effect: 'thief',
           stage: 1,
           data: {},
