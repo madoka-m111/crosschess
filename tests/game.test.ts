@@ -1090,5 +1090,38 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.phase, 'placing', '两步做完自动落子');
 }
 
+// 守卫：判定窗口刚开、还没人消除棋子时不应弹出
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 10;
+  g.hands[0] = [makeCard('guard')];
+  g.hands[1] = [makeCard('hunter')];
+  for (let x = 0; x < 10; x++) assert.equal(g.place(x, 0), true);
+
+  assert.equal(g.window?.caster, 0);
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'guard'),
+    false,
+    '没有消除来源时守卫不出现',
+  );
+
+  assert.equal(g.respond(g.hands[1][0].uid).ok, true, '防守方用猎人');
+  assert.equal(
+    g.reactionCards(0).some((c) => c.defId === 'guard'),
+    true,
+    '猎人打出后守卫才可用',
+  );
+  const guard = g.hands[0].find((c) => c.defId === 'guard')!;
+  assert.equal(g.respond(guard.uid).ok, true, '打出守卫');
+
+  const pd = g.pending!;
+  const picks = g.optionCoords(pd.kind, pd.player).slice(0, 5).map((c) => c.y * 16 + c.x);
+  assert.equal(g.choose(picks).ok, true);
+  assert.equal(g.board.get(0, 0), 0, '守卫保住了己方棋子');
+  assert.equal(g.winner, 0, '连线仍在，达成方获胜');
+}
+
 console.log('game.test.ts 全部通过');
 

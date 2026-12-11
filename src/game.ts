@@ -533,6 +533,16 @@ export class Game {
       if (c.defId === 'hunter' || c.defId === 'bomber' || c.defId === 'whiteLady') {
         return w.kind === 'judge' && player !== w.caster;
       }
+      // 守卫只在自己棋子真的要被消除时才有意义：
+      // 判定窗口里要等对方先打出猎人/炸弹人；普通响应要等消除类牌打出
+      if (c.defId === 'guard') {
+        if (w.kind === 'judge') {
+          return w.stack.some(
+            (it) => (it.cardId === 'hunter' || it.cardId === 'bomber') && it.player !== player,
+          );
+        }
+        return w.eliminating && player !== w.caster;
+      }
       return ids.includes(c.defId);
     });
   }
