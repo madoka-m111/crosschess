@@ -972,3 +972,33 @@ canvas { -webkit-touch-callout: none; }
 .known-card.shu { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 45%, var(--line)); }
 .known-card.yi { color: var(--yi); border-color: color-mix(in srgb, var(--yi) 45%, var(--line)); }
 .known-card.tan { color: var(--tan); border-color: color-mix(in srgb, var(--tan) 45%, var(--line)); }
+
+/* 需要弃牌时的醒目提示条 */
+.discard-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 7px 10px;
+  border: 1px solid #b5453a;
+  border-radius: 8px;
+  background: rgba(181, 69, 58, 0.16);
+  box-shadow: 0 0 14px rgba(181, 69, 58, 0.25);
+  font-size: 12px;
+  color: #f3d3cd;
+}
+.discard-notice b {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #b5453a;
+  color: #fff;
+  font-size: 12px;
+}
+.discard-notice em {
+  margin-left: auto;
+  color: #c8a9a2;
+  font-style: normal;
+  font-size: 11px;
+}

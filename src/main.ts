@@ -53,6 +53,11 @@ app.innerHTML = `
     <button id="m-cards">图鉴</button>
   </div>
       <div class="hand-area" id="hand-area">
+        <div class="discard-notice" id="discard-notice" hidden>
+          <b>需要弃牌</b>
+          <span id="discard-reason"></span>
+          <em>点手牌看效果，再点一次弃掉</em>
+        </div>
         <div class="card-tip" id="card-tip" hidden>
           <div class="tip-head">
             <span class="tip-name" id="tip-name"></span>
@@ -166,6 +171,8 @@ const el = {
   boardWrap: document.querySelector<HTMLElement>('#board-wrap')!,
   boardCol: document.querySelector<HTMLElement>('.board-col')!,
   handArea: document.querySelector<HTMLElement>('#hand-area')!,
+  discardNotice: document.querySelector<HTMLElement>('#discard-notice')!,
+  discardReason: document.querySelector<HTMLElement>('#discard-reason')!,
   cardPop: document.querySelector<HTMLElement>('#card-pop')!,
   popName: document.querySelector<HTMLElement>('#pop-name')!,
   popCat: document.querySelector<HTMLElement>('#pop-cat')!,
@@ -698,6 +705,12 @@ function render(): void {
   }
 
   const hdHint = handDiscardInfo();
+  if (hdHint) {
+    el.discardNotice.hidden = false;
+    el.discardReason.textContent = `${hdHint.reason}，还需弃 ${hdHint.remain} 张`;
+  } else {
+    el.discardNotice.hidden = true;
+  }
   const hint = hdHint
     ? `${hdHint.reason}，再点一次弃掉（还需 ${hdHint.remain} 张）`
     : !snap.oppConnected
