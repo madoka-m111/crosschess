@@ -63,6 +63,12 @@ export interface Snapshot {
   log: { text: string; player?: Side; kind?: string }[];
   you: HandCard[];
   oppCount: number;
+  /** 牌堆剩余张数。 */
+  deckCount: number;
+  /** 弃牌堆张数。 */
+  discardCount: number;
+  /** 平民触发的特效信号。 */
+  pulse: { seq: number; player: Side } | null;
   /** 对手手里已经亮明身份的牌（展示过、或从你手里被拿走）。 */
   known: { uid: number; id: string; n: string; c: Category }[];
   oppConnected: boolean;
@@ -153,6 +159,9 @@ export function buildSnapshot(game: Game, side: Side, code: string, oppConnected
       thief: c.thiefMark === true,
     })),
     oppCount: game.hands[side === 0 ? 1 : 0].length,
+    deckCount: game.deck.length,
+    discardCount: game.discard.length,
+    pulse: game.pulseSeq > 0 && game.pulsePlayer !== null ? { seq: game.pulseSeq, player: game.pulsePlayer } : null,
     known: game.knownCards(side).map((c) => ({
       uid: c.uid,
       id: c.defId,

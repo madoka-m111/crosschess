@@ -1123,5 +1123,19 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.winner, 0, '连线仍在，达成方获胜');
 }
 
+// 平民触发会带上特效信号，并给出牌堆/弃牌堆数量
+{
+  const g = new Game(7);
+  g.start();
+  g.deck = g.deck.filter((c) => c.defId !== 'commoner' && c.defId !== 'oldRogue');
+  g.hands[0] = [makeCard('commoner'), makeCard('commoner')];
+  (g as unknown as { checkCommoner(p: number): void }).checkCommoner(0);
+  const s = buildSnapshot(g, 0, 'TEST', true);
+  assert.ok(s.pulse, '有平民特效信号');
+  assert.equal(s.pulse?.player, 0);
+  assert.ok(s.discardCount >= 2, '两张平民进了弃牌堆');
+  assert.ok(s.deckCount >= 0);
+}
+
 console.log('game.test.ts 全部通过');
 

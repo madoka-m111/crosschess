@@ -47,14 +47,17 @@ app.innerHTML = `
       <div class="panel" id="opp-panel">
         <h3>对手</h3>
         <div class="opp-info" id="opp-info">未连接</div>
-      </div>  <div class="mobile-tools" id="mobile-tools">
+      </div>
+      <div class="piles" id="piles"><span id="deck-count">牌堆 --</span><span id="discard-count">弃牌堆 --</span></div>
+      <div class="mobile-tools" id="mobile-tools">
     <button id="m-log">记录</button>
     <button id="m-rules">规则</button>
     <button id="m-cards">图鉴</button>
   </div>
       <div class="hand-area" id="hand-area">
+        <div class="hand-fx" id="hand-fx"></div>
         <div class="discard-notice" id="discard-notice" hidden>
-          <b>需要弃牌</b>
+          <b id="discard-label">需要弃牌</b>
           <span id="discard-reason"></span>
           <em>点手牌看效果，再点一次弃掉</em>
         </div>
@@ -172,7 +175,12 @@ const el = {
   boardCol: document.querySelector<HTMLElement>('.board-col')!,
   handArea: document.querySelector<HTMLElement>('#hand-area')!,
   discardNotice: document.querySelector<HTMLElement>('#discard-notice')!,
+  discardLabel: document.querySelector<HTMLElement>('#discard-label')!,
   discardReason: document.querySelector<HTMLElement>('#discard-reason')!,
+  piles: document.querySelector<HTMLElement>('#piles')!,
+  deckCount: document.querySelector<HTMLElement>('#deck-count')!,
+  discardCount: document.querySelector<HTMLElement>('#discard-count')!,
+  handFx: document.querySelector<HTMLElement>('#hand-fx')!,
   cardPop: document.querySelector<HTMLElement>('#card-pop')!,
   popName: document.querySelector<HTMLElement>('#pop-name')!,
   popCat: document.querySelector<HTMLElement>('#pop-cat')!,
@@ -282,8 +290,8 @@ function showCardPop(uid: number): void {
   el.popText.textContent = def.text;
   const hd = handDiscardInfo();
   if (hd) {
-    el.popHint.textContent = `${hd.reason}，再点一次丢弃`;
-    el.popPlay.textContent = '丢弃这张牌';
+    el.popHint.textContent = `${hd.reason}，再点一次${hd.verb}`;
+    el.popPlay.textContent = hd.mode === 'give' ? '交出这张牌' : '丢弃这张牌';
     el.popPlay.hidden = !hd.set.has(uid) || !snap?.oppConnected;
   } else {
     el.popHint.textContent = '';
@@ -297,6 +305,24 @@ function showCardPop(uid: number): void {
 function hideCardPop(): void {
   popUid = null;
   el.cardPop.hidden = true;
+}
+
+let lastPulseSeq = 0;
+
+/** 平民触发时的金光动画。 */
+function playCommonerFx(): void {
+  const box = el.handFx;
+  box.innerHTML = `<div class="cfx">
+    <div class="cfx-cards"><span class="cfx-card">平民</span><span class="cfx-card">平民</span></div>
+    <div class="cfx-text">平民触发 · 弃 2 张 · 摸 3 张牌</div>
+  </div>`;
+  box.classList.remove('on');
+  void box.offsetWidth;
+  box.classList.add('on');
+  window.setTimeout(() => {
+    box.classList.remove('on');
+    box.innerHTML = '';
+  }, 1600);
 }
 
 function logRowsHtml(s: Snapshot): string {
@@ -323,7 +349,7 @@ function cardTile(c: HandCard, responding = false): string {
     c.ok || responding ? '' : 'dim',
     previewUid === c.uid ? 'preview' : '',
     responding ? 'respond' : '',
-    hd && hd.set.has(c.uid) ? 'discardable' : '',
+    hd && hd.set.has(c.uid) ? (hd.mode === 'give' ? 'giveable' : 'discardable') : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -332,20 +358,42 @@ function cardTile(c: HandCard, responding = false): string {
   }<img src="${cardImage(c.id)}" alt="${c.n}" draggable="false" /></button>`;
 }
 
-const HAND_DISCARD_EFFECTS = new Set(['trim-hand', 'crow-discard', 'crow-respond']);
+const HAND_SELECT_EFFECTS = new Set([
+  'trim-hand',
+  'crow-discard',
+  'crow-respond',
+  'miracleMerchant-give',
+]);
 
-/** 当前待选择是不是“从自己手牌里弃牌”，这种直接在手上点。 */
-function handDiscardInfo(): { set: Set<number>; remain: number; reason: string } | null {
+/** 当前待选择是不是「直接从手牌里选」，这种在手上点两次完成。 */
+function handDiscardInfo(): {
+  set: Set<number>;
+  remain: number;
+  reason: string;
+  mode: 'discard' | 'give';
+  label: string;
+  verb: string;
+} | null {
   const pd = snap?.pending;
   if (!pd || !pd.you || !pd.effect) return null;
-  if (!HAND_DISCARD_EFFECTS.has(pd.effect)) return null;
-  const reason =
-    pd.effect === 'trim-hand'
-      ? '手牌超过 7 张'
-      : pd.effect === 'crow-discard'
-        ? '乌鸦诅咒：出牌前必须先弃一张'
-        : '乌鸦诅咒：响应前必须先弃一张';
-  return { set: new Set(pd.cards.map((c) => c.uid)), remain: pd.max, reason };
+  if (!HAND_SELECT_EFFECTS.has(pd.effect)) return null;
+  let reason = '';
+  let mode: 'discard' | 'give' = 'discard';
+  if (pd.effect === 'trim-hand') reason = '手牌超过 7 张';
+  else if (pd.effect === 'crow-discard') reason = '乌鸦诅咒：出牌前必须先弃一张';
+  else if (pd.effect === 'crow-respond') reason = '乌鸦诅咒：响应前必须先弃一张';
+  else {
+    reason = '奇迹商人：选择一张牌还回去';
+    mode = 'give';
+  }
+  return {
+    set: new Set(pd.cards.map((c) => c.uid)),
+    remain: pd.max,
+    reason,
+    mode,
+    label: mode === 'give' ? '需要还牌' : '需要弃牌',
+    verb: mode === 'give' ? '交出' : '弃掉',
+  };
 }
 
 /** 对局记录里把牌名变成可点击的按钮。 */
@@ -602,6 +650,19 @@ function render(): void {
     el.oppInfo.innerHTML = '<span class="meta">对手未连接</span>';
   }
 
+  // 牌堆 / 弃牌堆剩余
+  el.deckCount.textContent = `牌堆 ${snap.deckCount} 张`;
+  el.discardCount.textContent = `弃牌堆 ${snap.discardCount} 张`;
+
+  // 平民触发特效
+  if (snap.pulse) {
+    if (lastPulseSeq === 0) lastPulseSeq = snap.pulse.seq;
+    else if (snap.pulse.seq !== lastPulseSeq) {
+      lastPulseSeq = snap.pulse.seq;
+      if (snap.pulse.player === snap.side) playCommonerFx();
+    }
+  }
+
   const respondable = new Set(
     snap.window && snap.window.you && !snap.pending ? snap.window.options.map((o) => o.uid) : [],
   );
@@ -617,7 +678,10 @@ function render(): void {
     el.tipCat.textContent = def ? CATEGORY_NAMES[def.category] + '牌' : '';
     el.tipCat.className = `tip-cat ${preview.c}`;
     el.tipText.textContent = def?.text ?? '';
-    el.tipHint.textContent = handDiscardInfo() ? '再点一次丢弃' : '再点一次这张牌打出';
+    el.tipHint.textContent = (() => {
+      const hd = handDiscardInfo();
+      return hd ? `再点一次${hd.verb}` : '再点一次这张牌打出';
+    })();
   } else {
     el.cardTip.hidden = true;
   }
@@ -707,12 +771,14 @@ function render(): void {
   const hdHint = handDiscardInfo();
   if (hdHint) {
     el.discardNotice.hidden = false;
-    el.discardReason.textContent = `${hdHint.reason}，还需弃 ${hdHint.remain} 张`;
+    el.discardNotice.classList.toggle('give', hdHint.mode === 'give');
+    el.discardLabel.textContent = hdHint.label;
+    el.discardReason.textContent = `${hdHint.reason}，还需 ${hdHint.remain} 张`;
   } else {
     el.discardNotice.hidden = true;
   }
   const hint = hdHint
-    ? `${hdHint.reason}，再点一次弃掉（还需 ${hdHint.remain} 张）`
+    ? `${hdHint.reason}，再点一次${hdHint.verb}（还需 ${hdHint.remain} 张）`
     : !snap.oppConnected
     ? snap.waiting
       ? TRANSPORT === 'peer'

@@ -163,6 +163,9 @@ export class Game {
   private knownBy: [Set<number>, Set<number>] = [new Set(), new Set()];
   /** 发初始手牌期间暂停平民的自动结算。 */
   private dealing = false;
+  /** 平民触发的特效序号，前端据此播放金光动画。 */
+  pulseSeq = 0;
+  pulsePlayer: Player | null = null;
   /** 纯白之女这一轮转化出来的棋子坐标，用来判断是否形成新的十字连线。 */
   private judgeConverted: Coord[] = [];
   private judgeConvertedBy: Player | null = null;
@@ -209,6 +212,8 @@ export class Game {
     this.usedUids.clear();
     this.thiefQueue = [];
     this.knownBy = [new Set(), new Set()];
+    this.pulseSeq = 0;
+    this.pulsePlayer = null;
     this.firstPlayer = this.rng() < 0.5 ? 0 : 1;
     this.current = this.firstPlayer;
     this.dealing = true;
@@ -293,6 +298,8 @@ export class Game {
         this.discard.push(card);
       }
       const got = this.draw(p, 3);
+      this.pulseSeq++;
+      this.pulsePlayer = p;
       this.pushLog({ text: `${label}：弃 ${pick.length} 张牌，摸 ${got} 张牌`, player: p, kind: 'card' });
     }
   }
