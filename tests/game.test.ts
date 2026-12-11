@@ -1052,5 +1052,43 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.phase, 'placing', '两张额外牌用完自动落子');
 }
 
+// 需要选目标的牌：选完之后同样自动进入落子
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 1;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.board.place(5, 5, 1);
+  g.hands[0] = [makeCard('witch')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.pending?.effect, 'witch', '进入选棋子');
+  assert.equal(g.choose([]).ok, true);
+  assert.equal(g.phase, 'placing', '选完自动落子');
+}
+
+// 奇迹商人的两步选择做完后才自动落子
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 1;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.hands[0] = [makeCard('miracleMerchant')];
+  g.hands[1] = [makeCard('seer'), makeCard('witch')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.pending?.effect, 'miracleMerchant-gain');
+  assert.equal(g.choose([g.hands[1][0].uid]).ok, true);
+  assert.equal(g.phase, 'play', '还要还牌，不能落子');
+  assert.equal(g.pending?.effect, 'miracleMerchant-give');
+  const giveBack = g.hands[0][0].uid;
+  assert.equal(g.choose([giveBack]).ok, true);
+  assert.equal(g.phase, 'placing', '两步做完自动落子');
+}
+
 console.log('game.test.ts 全部通过');
 
