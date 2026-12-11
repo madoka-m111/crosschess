@@ -1167,5 +1167,32 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.winner, 0);
 }
 
+// 白狼王：对方选完要消除的棋子后，才询问守卫
+{
+  const g = freshGame();
+  g.current = 1;
+  g.phase = 'play';
+  g.playBudget = 2;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.board.place(5, 5, 0);
+  g.board.place(6, 5, 0);
+  g.hands[1] = [makeCard('whiteWolfKing')];
+  g.hands[0] = [makeCard('guard')];
+
+  assert.equal(g.playCard(g.hands[1][0].uid).ok, true, '白方用白狼王');
+  assert.equal(g.pending?.effect, 'whiteWolfKing-own', '先选自己的子');
+  assert.equal(g.choose([]).ok, true, '自己不消子');
+
+  assert.equal(g.pending?.effect, 'whiteWolfKing-enemy', '再选对方的子');
+  assert.equal(g.choose([5 * 16 + 5, 6 * 16 + 5]).ok, true, '选完目标');
+
+  assert.equal(g.pending?.kind, 'guard', '目标确定后才问守卫');
+  assert.equal(g.pending?.player, 0);
+  assert.equal(g.choose([g.hands[0][0].uid]).ok, true, '用守卫保护');
+  assert.equal(g.board.get(5, 5), 0, '棋子被保住');
+  assert.equal(g.board.get(6, 5), 0);
+}
+
 console.log('game.test.ts 全部通过');
 
