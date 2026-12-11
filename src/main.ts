@@ -708,13 +708,13 @@ function render(): void {
   const handDiscard = handDiscardInfo();
   el.pendingbar.classList.toggle(
     'card-choice',
-    !handDiscard && !!pd && (pd.kind === 'enemyCards' || pd.kind === 'ownCards'),
+    !handDiscard && !!pd && (pd.kind === 'enemyCards' || pd.kind === 'ownCards' || pd.kind === 'guard'),
   );
   if (pd && pd.you && snap.oppConnected && !handDiscard) {
     el.pendingbar.hidden = false;
     el.pendingPrompt.textContent = pd.prompt;
     el.pendingCount.textContent = `已选 ${selection.length}/${pd.max}`;
-    if (pd.kind === 'enemyCards' || pd.kind === 'ownCards') {
+    if (pd.kind === 'enemyCards' || pd.kind === 'ownCards' || pd.kind === 'guard') {
       el.pendingList.innerHTML =
         pd.cards
           .map((c) => {

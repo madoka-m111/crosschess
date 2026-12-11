@@ -529,7 +529,7 @@ function give(g: Game, id: string, times = 1): void {
   assert.ok(g.pending, '女巫生效，进入选目标');
 }
 
-// 守卫抵消消除
+// 守卫在女巫选完目标之后才介入
 {
   const g = freshGame();
   g.board.place(3, 3, 1);
@@ -537,12 +537,17 @@ function give(g: Game, id: string, times = 1): void {
   give(g, 'witch');
   const witch = g.hands[0][g.hands[0].length - 1].uid;
   g.playCard(witch);
-  const beforeGuard = g.hands[1].length;
-  g.respond(g.hands[1][0].uid);
-  assert.ok(g.hands[1].length >= beforeGuard, '守卫摸 1 张（可能触发平民再调整）');
-  assert.equal(g.pending?.max, 2, '守卫不再取消整次消除');
+  assert.equal(g.pending?.effect, 'witch', '女巫先选目标');
+
   g.choose([3 * 16 + 3]);
+  assert.equal(g.pending?.kind, 'guard', '选完目标后询问守卫');
+  assert.equal(g.pending?.player, 1, '由被消除的一方决定');
+  assert.equal(g.board.get(3, 3), 1, '还没消子');
+
+  const guardUid = g.hands[1][0].uid;
+  assert.equal(g.choose([guardUid]).ok, true, '用守卫保护');
   assert.equal(g.board.get(3, 3), 1, '棋子被保住');
+  assert.equal(g.pending, null);
 }
 
 // 判定窗口：猎人点选 5 颗拆线，对局继续
@@ -1090,7 +1095,7 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.phase, 'placing', '两步做完自动落子');
 }
 
-// 守卫：判定窗口刚开、还没人消除棋子时不应弹出
+// 守卫：判定窗口里不能提前用，等猎人选完目标再问
 {
   const g = freshGame();
   g.current = 0;
@@ -1104,21 +1109,25 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(
     g.reactionCards(0).some((c) => c.defId === 'guard'),
     false,
-    '没有消除来源时守卫不出现',
+    '判定窗口刚开时守卫不出现',
   );
 
   assert.equal(g.respond(g.hands[1][0].uid).ok, true, '防守方用猎人');
   assert.equal(
     g.reactionCards(0).some((c) => c.defId === 'guard'),
-    true,
-    '猎人打出后守卫才可用',
+    false,
+    '猎人还没选目标，守卫仍然不出现',
   );
-  const guard = g.hands[0].find((c) => c.defId === 'guard')!;
-  assert.equal(g.respond(guard.uid).ok, true, '打出守卫');
 
-  const pd = g.pending!;
-  const picks = g.optionCoords(pd.kind, pd.player).slice(0, 5).map((c) => c.y * 16 + c.x);
-  assert.equal(g.choose(picks).ok, true);
+  const hunterPending = g.pending!;
+  assert.equal(hunterPending.effect, 'judge-hunter');
+  const picks = g.optionCoords(hunterPending.kind, hunterPending.player).slice(0, 5).map((c) => c.y * 16 + c.x);
+  assert.equal(g.choose(picks).ok, true, '猎人选完目标');
+
+  assert.equal(g.pending?.kind, 'guard', '现在才询问守卫');
+  assert.equal(g.pending?.player, 0);
+  const guardUid = g.hands[0].find((c) => c.defId === 'guard')!.uid;
+  assert.equal(g.choose([guardUid]).ok, true, '打出守卫');
   assert.equal(g.board.get(0, 0), 0, '守卫保住了己方棋子');
   assert.equal(g.winner, 0, '连线仍在，达成方获胜');
 }
@@ -1135,6 +1144,27 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(s.pulse?.player, 0);
   assert.ok(s.discardCount >= 2, '两张平民进了弃牌堆');
   assert.ok(s.deckCount >= 0);
+}
+
+// 炸弹人：选完区域中心后再询问守卫
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'placing';
+  g.stonesLeft = 10;
+  g.hands[0] = [makeCard('guard')];
+  g.hands[1] = [makeCard('bomber')];
+  for (let x = 0; x < 10; x++) assert.equal(g.place(x, 0), true);
+
+  assert.equal(g.respond(g.hands[1][0].uid).ok, true, '防守方用炸弹人');
+  assert.equal(g.pending?.effect, 'judge-bomber', '先选区域');
+  assert.equal(g.choose([2 * 16 + 4]).ok, true, '选中心 (4,2)');
+
+  assert.equal(g.pending?.kind, 'guard', '区域确定后询问守卫');
+  assert.equal(g.pending?.player, 0);
+  assert.equal(g.choose([g.hands[0][0].uid]).ok, true, '用守卫保护');
+  for (let x = 2; x <= 6; x++) assert.equal(g.board.get(x, 0), 0, '范围内的己方棋子被保住');
+  assert.equal(g.winner, 0);
 }
 
 console.log('game.test.ts 全部通过');

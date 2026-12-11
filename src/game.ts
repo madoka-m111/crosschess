@@ -19,7 +19,7 @@ export interface PlayResult {
   free?: boolean;
 }
 
-export type PendingKind = 'enemyStones' | 'ownStones' | 'enemyCards' | 'ownCards' | 'cell';
+export type PendingKind = 'enemyStones' | 'ownStones' | 'enemyCards' | 'ownCards' | 'cell' | 'guard';
 
 export interface Pending {
   player: Player;
@@ -543,12 +543,8 @@ export class Game {
       // 守卫只在自己棋子真的要被消除时才有意义：
       // 判定窗口里要等对方先打出猎人/炸弹人；普通响应要等消除类牌打出
       if (c.defId === 'guard') {
-        if (w.kind === 'judge') {
-          return w.stack.some(
-            (it) => (it.cardId === 'hunter' || it.cardId === 'bomber') && it.player !== player,
-          );
-        }
-        return w.eliminating && player !== w.caster;
+        // 守卫改成在消除目标确定后单独询问，不再出现在响应窗口里
+        return false;
       }
       return ids.includes(c.defId);
     });
@@ -804,6 +800,27 @@ export class Game {
     if (caster !== null) this.finishJudgement(caster);
   }
 
+  /** 炸弹人清场前，依次询问有守卫的一方要不要保护。 */
+  private beginBomberGuard(data: { x: number; y: number; protected: Player[]; asked: Player[] }): void {
+    const next = ([0, 1] as Player[]).find(
+      (p) => !data.asked.includes(p) && this.hands[p].some((c) => c.defId === 'guard'),
+    );
+    if (next === undefined) {
+      this.clearArea(data.x, data.y, data.protected);
+      this.pumpJudge();
+      return;
+    }
+    this.pending = {
+      player: next,
+      kind: 'guard',
+      prompt: '炸弹人要清场：可以用守卫保住自己的棋子（不选直接确认 = 放弃）',
+      min: 0,
+      max: 1,
+      effect: 'guard-bomber',
+      stage: 1,
+      data: { ...data },
+    };
+  }
   private clearArea(cx: number, cy: number, protectedPlayers: Player[]): void {
     const fromX = Math.max(0, cx - 2);
     const fromY = Math.max(0, cy - 2);
@@ -912,15 +929,54 @@ export class Game {
       }
       case 'witch': {
         const prot = (pd.data.protected as Player[] | undefined) ?? [];
+        const coords = sel
+          .map((k) => keyToCoord(k))
+          .filter((c) => this.board.get(c.x, c.y) === o && !prot.includes(o));
+        // 目标确定后，被消除的一方再决定要不要用守卫
+        if (coords.length > 0 && this.hands[o].some((c) => c.defId === 'guard')) {
+          this.pending = {
+            player: o,
+            kind: 'guard',
+            prompt: '女巫要消除你的棋子：可以用守卫保护（不选直接确认 = 放弃）',
+            min: 0,
+            max: 1,
+            effect: 'guard-witch',
+            stage: 1,
+            data: { coords: coords.map((c) => c.y * 16 + c.x) },
+          };
+          return { ok: true };
+        }
         let n = 0;
-        for (const k of sel) {
-          const c = keyToCoord(k);
-          if (this.board.get(c.x, c.y) !== o) continue;
-          if (prot.includes(o)) continue;
+        for (const c of coords) {
           if (this.board.remove(c.x, c.y)) n++;
         }
         if (prot.includes(o)) this.pushLog({ text: '守卫保护了这些棋子，女巫没有消掉', player: o, kind: 'card' });
         this.pushLog({ text: `女巫：消除对方 ${n} 子`, player: p, kind: 'card' });
+        return { ok: true };
+      }
+      case 'guard-witch': {
+        const victim = pd.player;
+        const caster = other(victim);
+        const coords = (pd.data.coords as number[]).map((k) => keyToCoord(k));
+        let guarded = false;
+        if (sel.length > 0) {
+          const gi = this.hands[victim].findIndex((c) => c.uid === sel[0]);
+          if (gi >= 0) {
+            const [g] = this.hands[victim].splice(gi, 1);
+            this.usedUids.add(g.uid);
+            this.discard.push(g);
+            guarded = true;
+            const got = this.draw(victim, 1);
+            this.pushLog({ text: `守卫：挡住女巫的消除，摸 ${got} 张牌`, player: victim, kind: 'card' });
+          }
+        }
+        let n = 0;
+        if (!guarded) {
+          for (const c of coords) {
+            if (this.board.remove(c.x, c.y)) n++;
+          }
+        }
+        this.pushLog({ text: `女巫：消除对方 ${n} 子`, player: caster, kind: 'card' });
         return { ok: true };
       }
       case 'whiteWolfKing-own': {
@@ -944,14 +1000,52 @@ export class Game {
       }
       case 'whiteWolfKing-enemy': {
         const prot = (pd.data.protected as Player[] | undefined) ?? [];
+        const coords = sel
+          .map((k) => keyToCoord(k))
+          .filter((c) => this.board.get(c.x, c.y) === o && !prot.includes(o));
+        if (coords.length > 0 && this.hands[o].some((c) => c.defId === 'guard')) {
+          this.pending = {
+            player: o,
+            kind: 'guard',
+            prompt: '白狼王要消除你的棋子：可以用守卫保护（不选直接确认 = 放弃）',
+            min: 0,
+            max: 1,
+            effect: 'guard-whiteWolf',
+            stage: 1,
+            data: { coords: coords.map((c) => c.y * 16 + c.x) },
+          };
+          return { ok: true };
+        }
         let n = 0;
-        for (const k of sel) {
-          const c = keyToCoord(k);
-          if (this.board.get(c.x, c.y) !== o) continue;
-          if (prot.includes(o)) continue;
+        for (const c of coords) {
           if (this.board.remove(c.x, c.y)) n++;
         }
         this.pushLog({ text: `白狼王：消除对方 ${n} 子`, player: p, kind: 'card' });
+        return { ok: true };
+      }
+      case 'guard-whiteWolf': {
+        const victim = pd.player;
+        const caster = other(victim);
+        const coords = (pd.data.coords as number[]).map((k) => keyToCoord(k));
+        let guarded = false;
+        if (sel.length > 0) {
+          const gi = this.hands[victim].findIndex((c) => c.uid === sel[0]);
+          if (gi >= 0) {
+            const [g] = this.hands[victim].splice(gi, 1);
+            this.usedUids.add(g.uid);
+            this.discard.push(g);
+            guarded = true;
+            const got = this.draw(victim, 1);
+            this.pushLog({ text: `守卫：挡住白狼王的消除，摸 ${got} 张牌`, player: victim, kind: 'card' });
+          }
+        }
+        let n = 0;
+        if (!guarded) {
+          for (const c of coords) {
+            if (this.board.remove(c.x, c.y)) n++;
+          }
+        }
+        this.pushLog({ text: `白狼王：消除对方 ${n} 子`, player: caster, kind: 'card' });
         return { ok: true };
       }
       case 'wolfBeauty': {
@@ -1101,23 +1195,79 @@ export class Game {
         return { ok: true };
       }
       case 'judge-hunter': {
-        const caster = other(p);
-        const prot = this.judgeProtected;
+        const hunter = p;
+        const victim = other(hunter);
+        const coords = sel
+          .map((k) => keyToCoord(k))
+          .filter((c) => this.board.get(c.x, c.y) === victim);
+        // 选完目标后，被消除的一方再决定要不要用守卫
+        if (coords.length > 0 && this.hands[victim].some((c) => c.defId === 'guard')) {
+          this.pending = {
+            player: victim,
+            kind: 'guard',
+            prompt: '猎人要消除你的棋子：可以用守卫保护（不选直接确认 = 放弃）',
+            min: 0,
+            max: 1,
+            effect: 'guard-hunter',
+            stage: 1,
+            data: { coords: coords.map((c) => c.y * 16 + c.x) },
+          };
+          return { ok: true };
+        }
         let n = 0;
-        for (const k of sel) {
-          const c = keyToCoord(k);
-          if (this.board.get(c.x, c.y) !== caster) continue;
-          if (prot.includes(caster)) continue;
+        for (const c of coords) {
           if (this.board.remove(c.x, c.y)) n++;
         }
-        this.pushLog({ text: `猎人：消除对方 ${n} 子`, player: p, kind: 'card' });
+        this.pushLog({ text: `猎人：消除对方 ${n} 子`, player: hunter, kind: 'card' });
+        this.pumpJudge();
+        return { ok: true };
+      }
+      case 'guard-hunter': {
+        const victim = pd.player;
+        const hunter = other(victim);
+        const coords = (pd.data.coords as number[]).map((k) => keyToCoord(k));
+        let guarded = false;
+        if (sel.length > 0) {
+          const gi = this.hands[victim].findIndex((c) => c.uid === sel[0]);
+          if (gi >= 0) {
+            const [g] = this.hands[victim].splice(gi, 1);
+            this.usedUids.add(g.uid);
+            this.discard.push(g);
+            guarded = true;
+            const got = this.draw(victim, 1);
+            this.pushLog({ text: `守卫：挡住猎人的消除，摸 ${got} 张牌`, player: victim, kind: 'card' });
+          }
+        }
+        let n = 0;
+        if (!guarded) {
+          for (const c of coords) {
+            if (this.board.remove(c.x, c.y)) n++;
+          }
+        }
+        this.pushLog({ text: `猎人：消除对方 ${n} 子`, player: hunter, kind: 'card' });
         this.pumpJudge();
         return { ok: true };
       }
       case 'judge-bomber': {
         const c = keyToCoord(sel[0]);
-        this.clearArea(c.x, c.y, this.judgeProtected);
-        this.pumpJudge();
+        this.beginBomberGuard({ x: c.x, y: c.y, protected: [...this.judgeProtected], asked: [] });
+        return { ok: true };
+      }
+      case 'guard-bomber': {
+        const data = pd.data as { x: number; y: number; protected: Player[]; asked: Player[] };
+        if (sel.length > 0) {
+          const gi = this.hands[p].findIndex((g) => g.uid === sel[0]);
+          if (gi >= 0) {
+            const [g] = this.hands[p].splice(gi, 1);
+            this.usedUids.add(g.uid);
+            this.discard.push(g);
+            data.protected = [...new Set([...data.protected, p])];
+            const got = this.draw(p, 1);
+            this.pushLog({ text: `守卫：保护自己的棋子，摸 ${got} 张牌`, player: p, kind: 'card' });
+          }
+        }
+        data.asked = [...data.asked, p];
+        this.beginBomberGuard(data);
         return { ok: true };
       }
       default:
@@ -1496,6 +1646,7 @@ export class Game {
   optionCards(kind: PendingKind, player: Player): CardInstance[] {
     if (kind === 'enemyCards') return this.hands[other(player)];
     if (kind === 'ownCards') return this.hands[player];
+    if (kind === 'guard') return this.hands[player].filter((c) => c.defId === 'guard');
     return [];
   }
 }
