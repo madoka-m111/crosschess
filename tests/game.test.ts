@@ -308,6 +308,23 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.playBudget, before, '免费，不扣次数');
 }
 
+// 预言家展示到咒狐时，要占用出牌次数（不能因为是“丢掉咒狐后没咒狐”而免费）
+{
+  const g = freshGame();
+  g.hands[1] = [makeCard('foxSpirit'), makeCard('seer')];
+  give(g, 'seer');
+  const uid = g.hands[0][g.hands[0].length - 1].uid;
+  const before = g.playBudget;
+  assert.equal(g.playCard(uid).ok, true);
+  assert.equal(g.playBudget, before - 1, '有咒狐，占用次数');
+  assert.equal(g.hands[1].some((c) => c.defId === 'foxSpirit'), false, '咒狐进弃牌堆');
+  assert.equal(
+    g.log.some((e) => e.text.includes('不占出牌次数')),
+    false,
+    '不应出现免费提示',
+  );
+}
+
 // 暗恋者：把对方上回合的子变成自己的
 {
   const g = freshGame();

@@ -1169,6 +1169,9 @@ export class Game {
         return { ok: true };
       }
       case 'seer': {
+        // 先记录“有没有贪牌/咒狐”，再处理咒狐，否则丢掉咒狐后会误判成免费
+        const hasTan = this.hands[o].some((c) => CARD_BY_ID[c.defId].category === 'tan');
+        const hasFox = this.hands[o].some((c) => c.defId === 'foxSpirit');
         const revealed = [...this.hands[o]];
         for (const card of revealed) this.revealCard(o, card);
         const foxes = this.hands[o].filter((c) => c.defId === 'foxSpirit');
@@ -1182,8 +1185,6 @@ export class Game {
         if (foxes.length) this.pushLog({ text: '预言家：咒狐被展示，进入弃牌堆', player: p, kind: 'card' });
         const names = this.hands[o].map((c) => cardName(c)).join('、') || '空';
         this.pushLog({ text: `预言家：对方手牌 ${names}`, player: p, kind: 'card' });
-        const hasTan = this.hands[o].some((c) => CARD_BY_ID[c.defId].category === 'tan');
-        const hasFox = this.hands[o].some((c) => c.defId === 'foxSpirit');
         if (!hasTan && !hasFox) {
           this.pushLog({ text: '预言家：对方没有贪牌也没有咒狐，本次不占出牌次数', player: p, kind: 'card' });
           return { ok: true, free: true };
