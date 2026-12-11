@@ -1002,3 +1002,6 @@ canvas { -webkit-touch-callout: none; }
   font-style: normal;
   font-size: 11px;
 }
+
+/* hidden 属性必须真的隐藏，不能被组件自己的 display 规则覆盖 */
+[hidden] { display: none !important; }
