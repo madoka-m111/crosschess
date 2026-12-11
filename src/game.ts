@@ -478,7 +478,7 @@ export class Game {
       triggerCardId: def.id,
       triggerCard: card,
       eliminating: ELIMINATING.has(def.id),
-      prompt: `${PLAYER_NAMES[caster]}打出 ${def.name}`,
+      prompt: `${PLAYER_NAMES[caster]}使用 ${def.name}`,
     };
     this.advanceWindow();
     this.maybeAutoPlacing();
@@ -614,6 +614,7 @@ export class Game {
     this.usedUids.add(uid);
     this.pushLog({ text: `${PLAYER_NAMES[w.priority]}响应打出 ${cardName(card)}`, player: w.priority, kind: 'card' });
     w.stack.push({ player: w.priority, cardId: card.defId, uid, card, negated: false, reflected: false });
+    w.prompt = `${PLAYER_NAMES[w.priority]}使用 ${cardName(card)}`;
     w.priority = other(w.priority);
     w.passes = 0;
     this.advanceWindow();

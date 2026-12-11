@@ -1194,5 +1194,25 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.board.get(6, 5), 0);
 }
 
+// 连锁响应后，窗口提示要指向最新打出的牌，而不是最初那张
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 1;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.hands[0] = [makeCard('whiteWolfKing'), makeCard('idiot')];
+  g.hands[1] = [makeCard('idiot')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  assert.ok((g.window?.prompt ?? '').includes('白狼王'), '初始提示是白狼王');
+
+  assert.equal(g.respond(g.hands[1][0].uid).ok, true, '对方用白痴响应');
+  assert.ok(g.window, '窗口还在，可以继续连锁');
+  assert.ok((g.window?.prompt ?? '').includes('白方'), '提示已切换到白方');
+  assert.ok((g.window?.prompt ?? '').includes('白痴'), '提示已切换到白痴');
+  assert.ok(!(g.window?.prompt ?? '').includes('白狼王'), '不再指向最初的白狼王');
+}
+
 console.log('game.test.ts 全部通过');
 
