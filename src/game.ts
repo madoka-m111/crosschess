@@ -448,6 +448,7 @@ export class Game {
       this.actionsLeft = Math.max(0, this.actionsLeft - 1);
       this.playedAny = true;
       this.pushLog({ text: '骑士：这张贪牌被无效', player: other(this.current), kind: 'card' });
+      this.maybeAutoPlacing();
       return { ok: true };
     }
 
@@ -455,7 +456,8 @@ export class Game {
     // 狼妃额度优先消耗；狼妃自己算普通出牌，不占这 2 张
     if (this.extraCards > 0 && def.id !== 'timeWolf') this.extraCards--;
     else if (!free) this.playBudget--;
-    this.actionsLeft = Math.max(0, this.actionsLeft - 1);
+    // 免费的牌不占本次动作，玩家还能继续出牌或摸牌
+    if (!free) this.actionsLeft = Math.max(0, this.actionsLeft - 1);
     this.playedAny = true;
 
     const caster = this.current;
@@ -472,6 +474,7 @@ export class Game {
       prompt: `${PLAYER_NAMES[caster]}打出 ${def.name}`,
     };
     this.advanceWindow();
+    this.maybeAutoPlacing();
     return { ok: true };
   }
 
@@ -564,6 +567,7 @@ export class Game {
       w.priority = other(w.priority);
       this.advanceWindow();
       this.postAction();
+      this.maybeAutoPlacing();
       return { ok: true };
     }
     const card = this.hands[w.priority].find((c) => c.uid === uid);
@@ -601,6 +605,7 @@ export class Game {
     w.passes = 0;
     this.advanceWindow();
     this.postAction();
+    this.maybeAutoPlacing();
     return { ok: true };
   }
 
@@ -863,6 +868,7 @@ export class Game {
     this.pending = null;
     const res = this.finishChoice(pd, sel);
     this.postAction();
+    this.maybeAutoPlacing();
     return res;
   }
 
@@ -1326,6 +1332,16 @@ export class Game {
       text: `${PLAYER_NAMES[this.current]}落子阶段，需落 ${this.stonesLeft} 子`,
       player: this.current,
     });
+  }
+
+  /** 动作和额外额度都用完后，自动进入落子，省掉一次点击。 */
+  private maybeAutoPlacing(): void {
+    if (this.phase !== 'play' || this.winner !== null) return;
+    if (this.pending || this.window) return;
+    if (!this.playedAny) return;
+    if (this.actionsLeft > 0) return;
+    if (this.extraCards > 0) return;
+    this.enterPlacing();
   }
 
   canPlace(x: number, y: number): boolean {

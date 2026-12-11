@@ -117,7 +117,8 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
   for (let i = 0; i < 6 && g.window; i++) g.respond(null);
   assert.equal(g.cupidTurns[0], 2);
-  assert.equal(g.endPlay().ok, true);
+  if (g.phase === 'play') g.endPlay();
+  assert.equal(g.phase, 'placing');
   g.place(0, 0);
   assert.equal(g.current, 1);
   toPlacing(g);
@@ -134,7 +135,6 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.playCard(playable.uid).ok, true, '再出一张牌');
   assert.equal(g.actionsLeft, 0);
   for (let i = 0; i < 6 && g.window; i++) g.respond(null);
-  assert.equal(g.endPlay().ok, true);
   assert.equal(g.phase, 'placing');
 }
 
@@ -811,6 +811,10 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(marked.length, 2, '偷来的两张牌都带标记');
 
   // 乌鸦诅咒弃牌：被弃的标记牌属于“不因使用离手”
+  g.phase = 'play';
+  g.actionsLeft = 1;
+  g.playBudget = 1;
+  g.playedAny = false;
   g.crowTax[0] = 1;
   const playable = g.hands[0].find((c) => c.defId === 'werewolf')!;
   assert.equal(g.playCard(playable.uid).ok, true, '触发乌鸦弃牌');
@@ -986,6 +990,66 @@ function give(g: Game, id: string, times = 1): void {
   assert.equal(g.choose(picks).ok, true);
   assert.equal(g.knownCards(1).length, 2, '被偷的两张仍然已知');
   assert.equal(buildSnapshot(g, 1, 'TEST', true).known.length, 2);
+}
+
+// 普通牌结算完自动进入落子，不需要再点一次
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 1;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.hands[0] = [makeCard('werewolf')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.phase, 'placing', '结算完直接进入落子');
+}
+
+// 免费的牌不占动作：预言家之后还能再出一张
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 1;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.hands[0] = [makeCard('seer'), makeCard('werewolf')];
+  g.hands[1] = [makeCard('witch')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.phase, 'play', '免费牌不结束出牌阶段');
+  assert.equal(g.actionsLeft, 1);
+  const second = g.hands[0].find((c) => c.defId === 'werewolf')!;
+  assert.equal(g.playCard(second.uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.phase, 'placing');
+}
+
+// 蚀时狼妃：不立刻落子，用完两张额外牌才自动落子
+{
+  const g = freshGame();
+  g.current = 0;
+  g.phase = 'play';
+  g.playBudget = 1;
+  g.actionsLeft = 1;
+  g.playedAny = false;
+  g.hands[0] = [makeCard('timeWolf'), makeCard('werewolf'), makeCard('werewolf')];
+  assert.equal(g.playCard(g.hands[0][0].uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.phase, 'play', '狼妃还有额外牌，不自动落子');
+  assert.equal(g.extraCards, 2);
+
+  const extra1 = g.hands[0].find((c) => c.defId === 'werewolf')!;
+  assert.equal(g.playCard(extra1.uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.phase, 'play', '用掉一张后还能继续');
+  assert.equal(g.extraCards, 1);
+
+  const extra2 = g.hands[0].find((c) => c.defId === 'werewolf')!;
+  assert.equal(g.playCard(extra2.uid).ok, true);
+  for (let i = 0; i < 6 && g.window; i++) g.respond(null);
+  assert.equal(g.phase, 'placing', '两张额外牌用完自动落子');
 }
 
 console.log('game.test.ts 全部通过');
